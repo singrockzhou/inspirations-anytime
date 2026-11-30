@@ -8,7 +8,9 @@
  * 画布固定 1080 宽。这个尺寸不是随手定的：1080 是朋友圈九宫格单图的常见像素，
  * 直接导出 1:1 画布（dpr 固定 1），不做倍率换算，也就没有位图预算问题。
  *
- * 页脚只留一行署名：拼贴是给人看的照片，页脚比成册更轻。
+ * 页脚：左边一句标题（可不填）+ 署名日期，右下角小程序码。码是这张图唯一能
+ * 带人回到小程序的东西——拼贴是最容易被转到群里的形态，没有码就只是几张照片。
+ * 页脚因此比"只写一行署名"高出 94px，全图 1080×1258，仍接近方形。
  */
 const poster = require('./poster')
 const i18n = require('./i18n')
@@ -16,10 +18,14 @@ const i18n = require('./i18n')
 const W = 1080
 const PAD = 28
 const GAP = 12
-const FOOT = 112
+const FOOT = 206
 const RADIUS = 20
 const AREA = W - PAD * 2
 const H = PAD + AREA + FOOT
+
+/** 页脚二维码边长：占图宽 11%，缩到手机屏仍有 40px 以上，扫得出来 */
+const CODE = 120
+const CODE_R = 22
 
 const MIN_IMAGES = 2
 const MAX_IMAGES = 9
@@ -74,15 +80,36 @@ function dateText(ts) {
 }
 
 /**
+ * 单行省略。标题限 20 字是够放的，但字号与中英混排的实际宽度只能量：
+ * 一个 "W" 顶两个汉字宽，不量就会顶到码上。宁可末尾出省略号，也不换行——
+ * 一换行页脚高度就变，整张图的版式跟着动。
+ */
+function fitText(ctx, text, maxW) {
+  const s = String(text || '')
+  if (!s) return ''
+  if (ctx.measureText(s).width <= maxW) return s
+  let lo = 0
+  let hi = s.length
+  while (lo < hi) {
+    const mid = Math.ceil((lo + hi) / 2)
+    if (ctx.measureText(s.slice(0, mid) + '…').width <= maxW) lo = mid
+    else hi = mid - 1
+  }
+  return lo > 0 ? s.slice(0, lo) + '…' : ''
+}
+
+/**
  * 画一整张拼贴
  * @param {CanvasRenderingContext2D} ctx
  * @param {Array} images 与 cells 等长，缺图的位置放 null
- * @param {{palette:object, sign?:string, now?:number}} opts
+ * @param {{palette:object, sign?:string, title?:string, codeImage?:object, now?:number}} opts
  */
 function paint(ctx, images, opts) {
   const o = opts || {}
   const C = o.palette || poster.COLOR
   const list = images || []
+  const sign = o.sign || i18n.t('collage:brand')
+  const title = String(o.title || '').trim()
 
   ctx.fillStyle = C.bg
   ctx.fillRect(0, 0, W, H)
@@ -102,8 +129,8 @@ function paint(ctx, images, opts) {
     ctx.restore()
   })
 
-  // 页脚：左署名 / 右日期。分隔线用 color.line 的最淡一档
-  const lineY = PAD + AREA + 28
+  /* ------------------------------ 页脚 ------------------------------ */
+  const lineY = PAD + AREA + 24
   ctx.strokeStyle = C.line
   ctx.lineWidth = 1
   ctx.beginPath()
@@ -111,16 +138,61 @@ function paint(ctx, images, opts) {
   ctx.lineTo(W - PAD, lineY)
   ctx.stroke()
 
-  const footY = lineY + 46
-  ctx.font = '28px sans-serif'
+  // 码右对齐压底。白卡 + 圆角裁切：night 那套底色下，一个方白块会像贴纸没撕边
+  const codeLeft = W - PAD - CODE
+  const codeTop = lineY + 34
+  if (o.codeImage) {
+    ctx.save()
+    ctx.shadowColor = 'rgba(44,39,35,0.10)'
+    ctx.shadowBlur = 20
+    ctx.shadowOffsetY = 6
+    poster.roundRect(ctx, codeLeft, codeTop, CODE, CODE, CODE_R)
+    ctx.fillStyle = C.paper
+    ctx.fill()
+    ctx.restore()
+
+    ctx.save()
+    poster.roundRect(ctx, codeLeft, codeTop, CODE, CODE, CODE_R)
+    ctx.clip()
+    // 码要能扫出来，插值别用最近邻
+    ctx.imageSmoothingEnabled = true
+    ctx.imageSmoothingQuality = 'high'
+    ctx.drawImage(o.codeImage, codeLeft, codeTop, CODE, CODE)
+    ctx.restore()
+  }
+
+  // 左侧文字块：读的时候从标题 → 署名 → 日期 → 码提示，四级递弱
+  const textW = codeLeft - 24 - PAD
   ctx.textAlign = 'left'
   ctx.textBaseline = 'middle'
-  ctx.fillStyle = C.ink2
-  ctx.fillText(o.sign || i18n.t('collage:brand'), PAD, footY)
 
-  ctx.textAlign = 'right'
-  ctx.fillStyle = C.muted
-  ctx.fillText(dateText(o.now), W - PAD, footY)
+  if (title) {
+    ctx.font = 'bold 34px sans-serif'
+    ctx.fillStyle = C.ink
+    ctx.fillText(fitText(ctx, title, textW), PAD, lineY + 58)
+
+    ctx.font = '24px sans-serif'
+    ctx.fillStyle = C.muted
+    ctx.fillText(fitText(ctx, sign + ' · ' + dateText(o.now), textW), PAD, lineY + 100)
+  } else {
+    // 没有标题时署名升一格显示：否则左下角只剩一行灰色小字，看着是漏了内容
+    ctx.font = '32px sans-serif'
+    ctx.fillStyle = C.ink2
+    ctx.fillText(fitText(ctx, sign, textW), PAD, lineY + 58)
+
+    ctx.font = '24px sans-serif'
+    ctx.fillStyle = C.muted
+    ctx.fillText(dateText(o.now), PAD, lineY + 100)
+  }
+
+  // 码旁边必须有一句话。一个孤零零的方块，陌生人不知道它是干什么的。
+  // 用 ink2 而不是 muted：night 那套底色下 muted 太灰，这行字就废了——
+  // 它不是装饰，是"这张图怎么用"的唯一说明。
+  if (o.codeImage) {
+    ctx.font = '23px sans-serif'
+    ctx.fillStyle = C.ink2
+    ctx.fillText(fitText(ctx, i18n.t('collage:scan'), textW), PAD, lineY + 148)
+  }
 }
 
 module.exports = {
@@ -131,11 +203,14 @@ module.exports = {
   RADIUS,
   AREA,
   H,
+  CODE,
+  CODE_R,
   MIN_IMAGES,
   MAX_IMAGES,
   COLS,
   grid,
   cells,
   dateText,
+  fitText,
   paint
 }

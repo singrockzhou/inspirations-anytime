@@ -355,6 +355,16 @@ console.log('6) 署名：净化、限长、存得住')
   ok('存进去再读出来一致', deco.setSign('老周') === '老周' && deco.getSign() === '老周')
   ok('清空后读回空串', deco.setSign('   ') === '' && deco.getSign() === '')
   ok('没存过时读回空串（不报错）', deco.getSign() === '')
+
+  // 拼贴标题：跟署名同一套净化，但上限更短（页脚只有一行位置）
+  ok('标题换行压成空格', deco.cleanTitle('十月\n碎片') === '十月 碎片')
+  ok('标题按 20 字截断', deco.cleanTitle('一'.repeat(40)).length === deco.TITLE_MAX)
+  ok('标题上限比署名短', deco.TITLE_MAX > 0 && deco.TITLE_MAX < deco.SIGN_MAX * 2)
+  ok('标题能存能读', deco.setTitle('十月碎片') === '十月碎片' && deco.getTitle() === '十月碎片')
+  ok('标题清空后读回空串', deco.setTitle('   ') === '' && deco.getTitle() === '')
+  ok('标题与署名分两份存，互不覆盖',
+    deco.setSign('老周') === '老周' && deco.setTitle('八月') === '八月' &&
+      deco.getSign() === '老周' && deco.getTitle() === '八月')
 }
 
 /* ================= 7. 贴纸摆放：夹回图内、去重、限量 ================= */
@@ -465,6 +475,63 @@ console.log('9) 拼贴绘制：每张照片一次 drawImage，缺图留色块')
   ok('不传色板也不炸', noPalette.__log.drawImage.length === 1)
 }
 
+/* ================= 9.1 拼贴：小程序码与标题 ================= */
+console.log('9.1) 拼贴页脚：码在右下、标题占一行、超宽出省略号')
+{
+  const C = palette.get('mint')
+  const imgs = [fakeImage(), fakeImage(), fakeImage(), fakeImage()]
+  const code = fakeImage()
+  const now = 1750000000000
+
+  const bare = mockCtx()
+  collage.paint(bare, imgs, { palette: C, now: now })
+  ok('不给码就只画照片，页脚不空着', bare.__log.drawImage.length === 4)
+
+  const withCode = mockCtx()
+  collage.paint(withCode, imgs, { palette: C, codeImage: code, now: now })
+  ok('带码时多画一张', withCode.__log.drawImage.length === 5, withCode.__log.drawImage.length)
+
+  const box = withCode.__log.drawImage[4]
+  ok('码是最后画的（在照片之上）', box.img === code)
+  ok('码贴右下角', box.x + box.w === collage.W - collage.PAD, box.x)
+  ok('码在页脚区、照片区之下', box.y > collage.PAD + collage.AREA, box.y)
+  ok('码边长 = CODE，且不超出页脚', box.w === collage.CODE && box.y + box.h <= collage.H)
+  ok('码旁边有一句话解释它是干什么的',
+    withCode.__log.fillText.some(f => f.t === i18n.t('collage:scan')))
+
+  // 文字不能被码压住：所有页脚文字的右边界都在码左边
+  const codeLeft = box.x
+  const footTexts = withCode.__log.fillText.filter(f => f.y > collage.PAD + collage.AREA)
+  ok('页脚文字没有压到码上',
+    footTexts.every(f => f.x + f.t.length * 19 <= codeLeft + 1),
+    footTexts.map(f => f.t))
+
+  const titled = mockCtx()
+  collage.paint(titled, imgs, { palette: C, title: '十月碎片', sign: '老周', now: now })
+  ok('填了标题就画标题', titled.__log.fillText.some(f => f.t === '十月碎片'))
+  ok('有标题时署名与日期并作一行',
+    titled.__log.fillText.some(f => f.t === '老周 · ' + collage.dateText(now)))
+
+  const noTitle = mockCtx()
+  collage.paint(noTitle, imgs, { palette: C, sign: '老周', now: now })
+  ok('没填标题时署名单独占第一行', noTitle.__log.fillText.some(f => f.t === '老周'))
+  ok('没填标题时不画空的标题行',
+    !noTitle.__log.fillText.some(f => f.t === '老周 · ' + collage.dateText(now)))
+
+  // 超宽只能省略，不能换行——换行会把页脚撑高，整张图版式跟着变
+  ok('超宽标题出省略号',
+    collage.fitText(mockCtx(), '一'.repeat(40), 300).slice(-1) === '…')
+  ok('刚好放得下就原样返回', collage.fitText(mockCtx(), '十月', 300) === '十月')
+  ok('空标题返回空串', collage.fitText(mockCtx(), '', 300) === '')
+
+  // 页脚高度得真的放得下码
+  ok('页脚放得下码 + 边距',
+    collage.FOOT >= 34 + collage.CODE + 26, {
+      foot: collage.FOOT,
+      need: 34 + collage.CODE + 26
+    })
+}
+
 /* ================= 10. 拼贴页与入口 ================= */
 console.log('10) 页面接线：入口、门禁、只认照片记录')
 {
@@ -488,6 +555,20 @@ console.log('10) 页面接线：入口、门禁、只认照片记录')
   ok('用 pathsOf 取图（兼容老数据）', /poster\.pathsOf\(r\)/.test(page))
   ok('一次取全选中的图再画', /poster\.loadImages\(/.test(page))
   ok('少于两张不画', /collage\.MIN_IMAGES/.test(page))
+  ok('加载了小程序码，失败也不拦着出图', /poster\s*\n?\s*\.loadCode|poster\.loadCode/.test(page))
+  ok('把码与标题交给绘制层',
+    /codeImage: this\.codeImage/.test(page) && /title: this\.draft/.test(page))
+  ok('改标题时复用已读的图（不重读 9 张照片）', /loadImagesOnce/.test(page))
+  ok('打字不每敲一下就重画', /onTitleInput/.test(page) && /setTimeout\(\(\) => this\.render\(\), 600\)/.test(page))
+  ok('打字时不把输入值写回 data（否则光标会跳回行尾）',
+    /titleLen: v\.length/.test(page) && !/setData\(\{ title: e\.detail\.value/.test(page))
+  ok('失焦时把标题落库', /onTitleBlur/.test(page) && /deco\.setTitle\(/.test(page))
+
+  const cwxml = read('pages/collage/collage.wxml')
+  ok('标题框是可选的，占位文案说清楚了',
+    /bindinput="onTitleInput"/.test(cwxml) && /t\.title_ph/.test(cwxml))
+  ok('标题框有字数上限', /maxlength="\{\{titleMax\}\}"/.test(cwxml))
+  ok('标题框只在拼出图之后出现', /wx:if="\{\{imgPath\}\}"/.test(cwxml))
 
   const posterPage = read('pages/poster/poster.js')
   ok('成图页读了色板', /palette\.saved\(\)/.test(posterPage))

@@ -832,6 +832,8 @@ const ZH_DICT = {
   'collage:fail': '拼贴没生成，再试一次',
   'collage:rendering': '正在拼…',
   'collage:brand': '灵感随时记',
+  'collage:scan': '扫一扫，记下你的灵感',
+  'collage:title_ph': '加一句话，不填也行',
 
   /* —— 卡片组件 —— */
   'card:playing': '正在播放',
@@ -1505,6 +1507,8 @@ const EN_DICT = {
   'collage:fail': "Couldn't build it — try again",
   'collage:rendering': 'Laying out…',
   'collage:brand': 'Inspiration Notes',
+  'collage:scan': 'Scan to capture your own',
+  'collage:title_ph': 'Add a line (optional)',
 
   /* —— card component —— */
   'card:playing': 'Playing',

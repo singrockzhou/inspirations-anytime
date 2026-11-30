@@ -17,11 +17,21 @@ Page({
     busy: false,
     note: '',
     canUse: true,
-    palDot: ''
+    palDot: '',
+    title: '',
+    titleLen: 0,
+    titleMax: deco.TITLE_MAX
   },
 
   onLoad() {
-    this.setData({ t: i18n.pack('collage'), canUse: edition.can('compose') })
+    const saved = deco.getTitle()
+    this.draft = saved
+    this.setData({
+      t: i18n.pack('collage'),
+      canUse: edition.can('compose'),
+      title: saved,
+      titleLen: saved.length
+    })
     i18n.title('collage:nav')
     this.picked = []
     this.setData({ palDot: palette.get(palette.saved()).accent })
@@ -103,7 +113,14 @@ Page({
             return
           }
           this.view = { canvas: node, ctx: node.getContext('2d') }
-          resolve(this.view)
+          // 码只加载一次。失败也不拦着出图——页脚少一个角，总比整张拼贴不出来好
+          poster
+            .loadCode(node)
+            .then(img => {
+              this.codeImage = img
+            })
+            .catch(() => {})
+            .then(() => resolve(this.view))
         })
     })
   },
@@ -123,7 +140,7 @@ Page({
     })
 
     return this.ensureView()
-      .then(view => poster.loadImages(view.canvas, paths).then(imgs => ({ view: view, imgs: imgs })))
+      .then(view => this.loadImagesOnce(view, paths).then(imgs => ({ view: view, imgs: imgs })))
       .then(r => {
         const canvas = r.view.canvas
         const ctx = r.view.ctx
@@ -133,6 +150,9 @@ Page({
         collage.paint(ctx, r.imgs, {
           palette: palette.get(palette.saved()),
           sign: deco.getSign(),
+          // 用 draft 而不是 data.title：打字过程中 data 里还是上一次落库的值
+          title: this.draft === undefined ? this.data.title : this.draft,
+          codeImage: this.codeImage,
           now: Date.now()
         })
         return new Promise(resolve => setTimeout(resolve, 60))
@@ -143,6 +163,42 @@ Page({
         console.warn('[collage] 生成失败', err)
         this.setData({ busy: false, note: i18n.t('collage:fail') })
       })
+  },
+
+  /**
+   * 改标题要重画，但选中的图没变，没必要把 9 张照片再从磁盘读一遍。
+   * 读图是整条链路里最慢的一环（单张 30–80ms），敲字时每 600ms 重读一次会明显卡。
+   */
+  loadImagesOnce(view, paths) {
+    const key = paths.join('|')
+    if (this.imgKey === key && this.imgs) return Promise.resolve(this.imgs)
+    return poster.loadImages(view.canvas, paths).then(imgs => {
+      this.imgKey = key
+      this.imgs = imgs
+      return imgs
+    })
+  },
+
+  /**
+   * 打字时只更新计数、不把输入值写回 data。
+   * input 的 value 一旦跟着 setData 反复重设，光标会被推回行尾，
+   * 中文输入法还容易打断组字。输入值先放 this.draft，落库时才写 data。
+   */
+  onTitleInput(e) {
+    const v = e.detail.value || ''
+    this.draft = v
+    this.setData({ titleLen: v.length })
+    clearTimeout(this.titleTimer)
+    this.titleTimer = setTimeout(() => this.render(), 600)
+  },
+
+  onTitleBlur(e) {
+    clearTimeout(this.titleTimer)
+    const saved = deco.setTitle(e.detail.value)
+    this.draft = saved
+    this.setData({ title: saved, titleLen: saved.length })
+    // 净化可能改了内容（去掉换行、截到 20 字），画出来的得跟框里一致
+    if (saved !== (e.detail.value || '')) this.render()
   },
 
   exportTemp() {

@@ -10,6 +10,22 @@
     <view class="mask" wx:if="{{busy}}">{{t.rendering}}</view>
   </view>
 
+  <!-- 标题：只在一张图拼出来之后才出现。选图阶段不需要多一个框 -->
+  <view class="cap" wx:if="{{imgPath}}">
+    <input
+      class="cap-in"
+      value="{{title}}"
+      placeholder="{{t.title_ph}}"
+      placeholder-class="cap-ph"
+      maxlength="{{titleMax}}"
+      confirm-type="done"
+      bindinput="onTitleInput"
+      bindblur="onTitleBlur"
+      bindconfirm="onTitleBlur"
+    />
+    <text class="cap-n">{{titleLen}}/{{titleMax}}</text>
+  </view>
+
   <view class="grid" wx:if="{{items.length}}">
     <view
       wx:for="{{items}}"
