@@ -360,6 +360,7 @@ const PAGES = [
   { rel: 'pages/search/search.js', name: '搜索页', opts: {} },
   { rel: 'pages/review/review.js', name: '重温页', opts: {} },
   { rel: 'pages/poster/poster.js', name: '做成图', opts: { id: '' } },
+  { rel: 'pages/collage/collage.js', name: '拼贴页', opts: {} },
   { rel: 'pages/me/me.js', name: '我的页', opts: {} }
 ]
 

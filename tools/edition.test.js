@@ -42,6 +42,12 @@ const edition = require(path.join(B, 'utils/edition.js'))
 const GOOD_SIG = 'a'.repeat(64)
 
 console.log('\n1) 没买过：一切为 false')
+// 体验期开关默认开着（支付未接入），先说清默认状态，再关掉它验证真正的锁
+ok('TRIAL 默认是 true（支付接入前放行）', edition.TRIAL === true)
+ok('体验期里 can() 放行', edition.can('palette') === true)
+ok('体验期不改变 isLicensed（体验 ≠ 已购）', edition.isLicensed() === false)
+edition.setTrial(false)
+
 ok('isLicensed 为 false', edition.isLicensed() === false)
 edition.FEATURES.forEach(f => ok('can(#' + f + ') 为 false', edition.can(f) === false))
 ok('未知能力也 false', edition.can('nope') === false)

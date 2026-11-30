@@ -7,6 +7,7 @@
     "pages/review/review",
     "pages/poster/poster",
     "pages/album/album",
+    "pages/collage/collage",
     "pages/me/me",
     "pages/tpl/list",
     "pages/tpl/detail",

@@ -1,6 +1,8 @@
 const store = require('../../utils/store')
 const album = require('../../utils/album')
 const poster = require('../../utils/poster')
+const palette = require('../../utils/palette')
+const deco = require('../../utils/deco')
 const edition = require('../../utils/edition')
 const i18n = require('../../utils/i18n')
 const dialog = require('../../utils/dialog')
@@ -130,6 +132,9 @@ Page({
           baseDpr: this.baseDpr,
           codeImage: this.codeImage,
           now: Date.now(),
+          // 成册跟着成图页选的那套配色与署名走：同一份记录，两个出口不该有两个颜色
+          palette: palette.get(palette.saved()),
+          sign: deco.getSign(),
           shouldStop: () => this.stopped,
           onProgress: p => {
             if (this.stopped && p.phase === 'start') return

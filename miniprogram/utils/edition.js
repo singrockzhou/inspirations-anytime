@@ -18,11 +18,25 @@
 
 const KEY = 'lic.v1'
 
+/**
+ * 体验期开关：支付链路（服务端 paySig / session_key）尚未接入，
+ * 这一版把创作包能力全部放行，否则"功能做完了但谁都打不开"。
+ *
+ * 这是**一处必须被记住的临时状态**，不是设计：
+ *   - 接入支付（T1/T2 完成、能真扣款）后，这一行改成 false；
+ *   - `tools/edition.test.js` 有一条断言钉着它，改代码时测试会提醒；
+ *   - 改之前先确认购买页与订单页已经在包里，否则用户没有解锁途径。
+ */
+const TRIAL = true
+
 /** 首发只卖这一个道具；将来加道具时它的权益并入本 license，不要开第二个 KEY */
 const PRODUCT = 'bundle_creator_pack'
 
 /** 权益位。新增能力往这里加，can() 自动生效，不要在页面里写 if (licensed) */
 const FEATURES = ['album', 'palette', 'sign', 'sticker', 'compose']
+
+/** 运行期可改的放行状态，初值来自上面的 TRIAL */
+let trial = TRIAL
 
 /** 服务端回执的签名位数下限（hex 字符串）。HmacSHA256 是 64 位，留一半余量 */
 const SIG_MIN = 32
@@ -69,7 +83,12 @@ function isLicensed() {
  */
 function can(feature) {
   if (FEATURES.indexOf(feature) < 0) return false
-  return status().licensed
+  return status().licensed || trial
+}
+
+/** 只给测试与开发期用：关掉体验放行，验证真正的锁 */
+function setTrial(on) {
+  trial = !!on
 }
 
 /**
@@ -111,11 +130,13 @@ function revoke() {
 module.exports = {
   KEY,
   PRODUCT,
+  TRIAL,
   FEATURES,
   SIG_MIN,
   status,
   isLicensed,
   can,
+  setTrial,
   grant,
   revoke
 }

@@ -177,14 +177,14 @@ function pageHeight(page) {
 
 /* ------------------------------ 画固定页 ------------------------------ */
 
-function wash(ctx, h) {
-  const C = poster.COLOR
-  ctx.fillStyle = C.bg
+function wash(ctx, h, C) {
+  const col = C || poster.COLOR
+  ctx.fillStyle = col.bg
   ctx.fillRect(0, 0, WIDTH, h)
   // 与单张成图同一条顶部暖晕：成册和单张放在一起时才不像两个产品
   const grad = ctx.createLinearGradient(0, 0, 0, 300)
-  grad.addColorStop(0, '#F7EDE2')
-  grad.addColorStop(1, 'rgba(251,248,243,0)')
+  grad.addColorStop(0, col.glow)
+  grad.addColorStop(1, poster.fade(col.bg))
   ctx.fillStyle = grad
   ctx.fillRect(0, 0, WIDTH, 300)
 }
@@ -207,9 +207,9 @@ function textRight(ctx, s, x, y, font, color) {
 
 function paintCover(ctx, page, opts) {
   const o = opts || {}
-  const C = poster.COLOR
+  const C = o.palette || poster.COLOR
   const meta = page.meta || { n: 0, byType: { text: 0, voice: 0, photo: 0 } }
-  wash(ctx, COVER_H)
+  wash(ctx, COVER_H, C)
 
   textLeft(ctx, i18n.t('album:cover_kicker'), PAD, 120, '26px sans-serif', C.ink2)
   textLeft(ctx, i18n.t('album:cover_title'), PAD, 210, '54px sans-serif', C.ink)
@@ -242,8 +242,8 @@ function paintCover(ctx, page, opts) {
   ctx.lineTo(WIDTH - PAD, COVER_H - 190)
   ctx.stroke()
 
-  textLeft(ctx, i18n.t('album:brand'), PAD, COVER_H - 130, '26px sans-serif', C.ink2)
-  textRight(ctx, i18n.t('album:cover_made', { d: dateFull(o.now || Date.now()) }), WIDTH - PAD, COVER_H - 130, '26px sans-serif', '#B8AB99')
+  textLeft(ctx, o.sign || i18n.t('album:brand'), PAD, COVER_H - 130, '26px sans-serif', C.ink2)
+  textRight(ctx, i18n.t('album:cover_made', { d: dateFull(o.now || Date.now()) }), WIDTH - PAD, COVER_H - 130, '26px sans-serif', C.muted)
 
   // 码只出现在封面：拿到这本册子的人是没见过这个小程序的
   if (o.codeImage) {
@@ -255,10 +255,11 @@ function paintCover(ctx, page, opts) {
 }
 
 function paintToc(ctx, page, opts) {
-  const C = poster.COLOR
+  const o = opts || {}
+  const C = o.palette || poster.COLOR
   const rows = page.rows || []
   const H = tocHeight(rows)
-  wash(ctx, H)
+  wash(ctx, H, C)
 
   const title =
     page.parts > 1
@@ -274,7 +275,7 @@ function paintToc(ctx, page, opts) {
     textLeft(ctx, row.text, PAD + 200, y, '26px sans-serif', C.ink)
     y += TOC_ROW
     // 行之间细线：40 行挤在一起时，没有分隔线会串行
-    ctx.strokeStyle = 'rgba(239,229,216,0.7)'
+    ctx.strokeStyle = C.soft
     ctx.lineWidth = 1
     ctx.beginPath()
     ctx.moveTo(PAD, y - TOC_ROW / 2 + 12)
@@ -285,8 +286,8 @@ function paintToc(ctx, page, opts) {
 
 function paintLock(ctx, page, opts) {
   const o = opts || {}
-  const C = poster.COLOR
-  wash(ctx, LOCK_H)
+  const C = o.palette || poster.COLOR
+  wash(ctx, LOCK_H, C)
 
   textLeft(ctx, i18n.t('album:lock_title', { n: page.rest }), PAD, 300, '48px sans-serif', C.ink)
   textLeft(ctx, i18n.t('album:lock_text', { n: page.total }), PAD, 380, '28px sans-serif', C.ink2)
@@ -305,7 +306,7 @@ function paintLock(ctx, page, opts) {
     ctx.stroke()
   }
   textLeft(ctx, i18n.t('album:lock_hint'), PAD, LOCK_H - 160, '26px sans-serif', C.ink2)
-  textRight(ctx, i18n.t('album:cover_made', { d: dateFull(o.now || Date.now()) }), WIDTH - PAD, LOCK_H - 160, '26px sans-serif', '#B8AB99')
+  textRight(ctx, i18n.t('album:cover_made', { d: dateFull(o.now || Date.now()) }), WIDTH - PAD, LOCK_H - 160, '26px sans-serif', C.muted)
 }
 
 /* ------------------------------ 渲染与导出 ------------------------------ */
@@ -347,7 +348,13 @@ function renderPage(view, page, opts) {
       ctx.setTransform(1, 0, 0, 1, 0, 0)
       ctx.scale(dpr, dpr)
 
-      poster.paint(ctx, rec, layout, { images: images, brandImage: brandImage, codeImage: null })
+      poster.paint(ctx, rec, layout, {
+        images: images,
+        brandImage: brandImage,
+        codeImage: null,
+        palette: o.palette,
+        sign: o.sign
+      })
       return { height: H, dpr: dpr }
     })
   }

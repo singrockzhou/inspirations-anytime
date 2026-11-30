@@ -328,6 +328,10 @@ console.log('11) wxml 引用的字段与 pack(页面) 对得上（对不上会�
     })
   })()
   const bad = []
+  // 一个页面用多个命名空间的特例，一条一行。
+  // 成图页是创作面板的宿主：配色/署名/贴纸的文案与将来别的页面共用，
+  // 所以它们放在 create 里，而不是塞进 poster——塞进去就等于承认这些词只属于成图页。
+  const EXTRA_NS = { 'pages/poster/poster': ['create'] }
   PAGES.forEach(p => {
     const file = path.join(B, p.route + '.wxml')
     const s = fs.readFileSync(file, 'utf8')
@@ -335,7 +339,8 @@ console.log('11) wxml 引用的字段与 pack(页面) 对得上（对不上会�
     const re = /\bt\.([a-z][a-z0-9_]*)/g
     let m
     while ((m = re.exec(s))) names.add(m[1])
-    const pack = mod.pack(p.ns)
+    const pack = {}
+    ;[p.ns].concat(EXTRA_NS[p.route] || []).forEach(ns => Object.assign(pack, mod.pack(ns)))
     names.forEach(n => {
       if (pack[n] === undefined) bad.push(p.route + ': t.' + n)
     })

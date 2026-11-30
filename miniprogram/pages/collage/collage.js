@@ -1,0 +1,213 @@
+const store = require('../../utils/store')
+const collage = require('../../utils/collage')
+const poster = require('../../utils/poster')
+const palette = require('../../utils/palette')
+const deco = require('../../utils/deco')
+const edition = require('../../utils/edition')
+const dialog = require('../../utils/dialog')
+const i18n = require('../../utils/i18n')
+
+Page({
+  data: {
+    t: {},
+    items: [],
+    picked: [],
+    count: 0,
+    imgPath: '',
+    busy: false,
+    note: '',
+    canUse: true,
+    palDot: ''
+  },
+
+  onLoad() {
+    this.setData({ t: i18n.pack('collage'), canUse: edition.can('compose') })
+    i18n.title('collage:nav')
+    this.picked = []
+    this.setData({ palDot: palette.get(palette.saved()).accent })
+  },
+
+  onReady() {
+    this.refresh()
+  },
+
+  /**
+   * 只列带照片的记录：拼贴的素材只能是照片，文字和语音放进来没有可画的东西。
+   * 一条记录里有多张图时只取第一张——拼贴是"一图一格"，同一组九张会让格子失衡。
+   */
+  refresh() {
+    const items = []
+    store.list().forEach(r => {
+      if (!r || r.type !== 'photo') return
+      const paths = poster.pathsOf(r)
+      if (!paths.length) return
+      items.push({ id: r.id, thumb: paths[0], n: paths.length, at: 0 })
+    })
+    this.setData({ items: this.decorate(items) })
+  },
+
+  /** 给每个格子标上"第几张"：拼贴的顺序影响版面，用户得看得见自己选了几张 */
+  decorate(items) {
+    const picked = this.picked || []
+    return (items || []).map(it => Object.assign({}, it, { at: picked.indexOf(it.id) + 1 }))
+  },
+
+  onToggle(e) {
+    if (!this.data.canUse) {
+      this.setData({ note: i18n.t('create:locked') })
+      return
+    }
+    const id = e.currentTarget.dataset.id
+    const at = this.picked.indexOf(id)
+    if (at >= 0) {
+      this.picked.splice(at, 1)
+    } else {
+      if (this.picked.length >= collage.MAX_IMAGES) {
+        this.setData({ note: i18n.t('collage:over', { m: collage.MAX_IMAGES }) })
+        return
+      }
+      this.picked.push(id)
+    }
+    const note = this.picked.length && this.picked.length < collage.MIN_IMAGES ? i18n.t('collage:need') : ''
+    this.setData({
+      items: this.decorate(this.data.items),
+      picked: this.picked.slice(),
+      count: this.picked.length,
+      note: note
+    })
+    this.schedule()
+  },
+
+  onClear() {
+    this.picked = []
+    this.setData({ picked: [], count: 0, note: '', imgPath: '', items: this.decorate(this.data.items) })
+  },
+
+  /** 连点几张时不要每张都重排一次；停手 260ms 再画 */
+  schedule() {
+    clearTimeout(this.timer)
+    this.timer = setTimeout(() => this.render(), 260)
+  },
+
+  ensureView() {
+    if (this.view) return Promise.resolve(this.view)
+    return new Promise((resolve, reject) => {
+      wx.createSelectorQuery()
+        .in(this)
+        .select('#collage')
+        .fields({ node: true, size: true })
+        .exec(res => {
+          const node = res && res[0] && res[0].node
+          if (!node) {
+            reject(new Error('no canvas'))
+            return
+          }
+          this.view = { canvas: node, ctx: node.getContext('2d') }
+          resolve(this.view)
+        })
+    })
+  },
+
+  render() {
+    if (this.picked.length < collage.MIN_IMAGES) {
+      this.setData({ imgPath: '', note: this.picked.length ? i18n.t('collage:need') : '' })
+      return Promise.resolve()
+    }
+    clearTimeout(this.renderTimer)
+    this.setData({ busy: true })
+
+    const paths = this.picked.map(id => {
+      const rec = store.get(id)
+      const list = rec ? poster.pathsOf(rec) : []
+      return list[0] || ''
+    })
+
+    return this.ensureView()
+      .then(view => poster.loadImages(view.canvas, paths).then(imgs => ({ view: view, imgs: imgs })))
+      .then(r => {
+        const canvas = r.view.canvas
+        const ctx = r.view.ctx
+        canvas.width = collage.W
+        canvas.height = collage.H
+        ctx.setTransform(1, 0, 0, 1, 0, 0)
+        collage.paint(ctx, r.imgs, {
+          palette: palette.get(palette.saved()),
+          sign: deco.getSign(),
+          now: Date.now()
+        })
+        return new Promise(resolve => setTimeout(resolve, 60))
+      })
+      .then(() => this.exportTemp())
+      .then(path => this.setData({ busy: false, imgPath: path }))
+      .catch(err => {
+        console.warn('[collage] 生成失败', err)
+        this.setData({ busy: false, note: i18n.t('collage:fail') })
+      })
+  },
+
+  exportTemp() {
+    return new Promise((resolve, reject) => {
+      wx.canvasToTempFilePath({
+        canvas: this.view.canvas,
+        x: 0,
+        y: 0,
+        width: collage.W,
+        height: collage.H,
+        destWidth: collage.W,
+        destHeight: collage.H,
+        fileType: 'jpg',
+        quality: 0.92,
+        success: res => resolve(res.tempFilePath),
+        fail: err => reject(err || new Error('canvasToTempFilePath failed'))
+      })
+    })
+  },
+
+  onSave() {
+    const path = this.data.imgPath
+    if (!path) return
+    wx.saveImageToPhotosAlbum({
+      filePath: path,
+      success: () => this.toast(i18n.t('collage:saved')),
+      fail: err => {
+        const msg = String((err && err.errMsg) || '')
+        if (msg.indexOf('cancel') >= 0) return
+        if (msg.indexOf('auth') >= 0 || msg.indexOf('deny') >= 0) {
+          dialog
+            .confirm({
+              title: i18n.t('poster:perm_title'),
+              text: i18n.t('poster:perm_text'),
+              confirmText: i18n.t('poster:perm_go')
+            })
+            .then(r => {
+              if (r.confirmed) wx.openSetting({})
+            })
+          return
+        }
+        this.toast(i18n.t('collage:save_fail'))
+      }
+    })
+  },
+
+  onShare() {
+    const path = this.data.imgPath
+    if (!path) return
+    if (typeof wx.showShareImageMenu !== 'function') {
+      this.toast(i18n.t('collage:save_fail'))
+      return
+    }
+    wx.showShareImageMenu({
+      path: path,
+      fail: err => {
+        const msg = String((err && err.errMsg) || '')
+        if (msg.indexOf('cancel') >= 0) return
+        this.toast(i18n.t('collage:save_fail'))
+      }
+    })
+  },
+
+  toast(message) {
+    if (!message) return
+    wx.showToast({ title: message, icon: 'none' })
+  }
+})

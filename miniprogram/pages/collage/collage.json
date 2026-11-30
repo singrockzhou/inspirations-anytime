@@ -1,0 +1,6 @@
+{
+  "navigationBarTitleText": "多图拼贴",
+  "usingComponents": {
+    "dialog-view": "/components/dialog/dialog"
+  }
+}

@@ -71,6 +71,13 @@
       </view>
       <text class="row-go">›</text>
     </view>
+    <view class="row tap" bindtap="onCollage">
+      <view class="row-main">
+        <text class="row-k">{{t.row_collage}}</text>
+        <text class="row-sub">{{t.row_collage_sub}}</text>
+      </view>
+      <text class="row-go">›</text>
+    </view>
   </view>
 
   <!-- 模板与指南：两个公开页，平时也能从「我的」进 -->

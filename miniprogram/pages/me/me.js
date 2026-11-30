@@ -169,6 +169,10 @@ Page({
     wx.navigateTo({ url: '/pages/album/album' })
   },
 
+  onCollage() {
+    wx.navigateTo({ url: '/pages/collage/collage' })
+  },
+
   onGuide() {
     wx.navigateTo({ url: '/pages/guide/guide' })
   },

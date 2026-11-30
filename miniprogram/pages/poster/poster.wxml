@@ -1,10 +1,37 @@
 <view class="page">
 
-  <view class="stage" wx:if="{{ready}}">
+  <!-- 浏览态：显示导出的成品图，长按即可保存 -->
+  <view class="stage" wx:if="{{ready && !editing}}">
     <image class="preview" src="{{imgPath}}" mode="widthFix" show-menu-by-longpress />
   </view>
 
-  <view class="hint" wx:if="{{ready}}">{{t.hint}}</view>
+  <!-- 摆放态：底图 + 可拖动的贴纸层。两者同尺寸叠放，坐标才能一一对应 -->
+  <view class="stage" wx:if="{{ready && editing}}">
+    <view class="board" style="height: {{cssH}}rpx">
+      <image class="board-img" src="{{basePath}}" mode="scaleToFill" />
+      <movable-area class="area">
+        <movable-view
+          wx:for="{{stickers}}"
+          wx:key="k"
+          wx:for-index="i"
+          class="mv"
+          direction="all"
+          x="{{item.px}}"
+          y="{{item.py}}"
+          data-i="{{i}}"
+          style="width: {{item.pw}}px; height: {{item.pw}}px"
+          bindchange="onMove"
+          bindtouchend="onMoveEnd"
+          catchtap="onPickSticker"
+        >
+          <image class="mv-img" src="{{item.src}}" style="transform: rotate({{item.r}}deg)" />
+        </movable-view>
+      </movable-area>
+    </view>
+  </view>
+
+  <view class="hint" wx:if="{{ready && !editing}}">{{busy ? t.rendering : t.hint}}</view>
+  <view class="hint" wx:if="{{ready && editing}}">{{t.st_drag}}</view>
 
   <view class="waiting" wx:if="{{!ready && !error}}">
     <view class="dot"></view>
@@ -12,6 +39,89 @@
   </view>
 
   <view class="err" wx:if="{{error}}">{{error}}</view>
+
+  <!-- 创作面板：配色 / 署名 / 贴纸，同一块区域按 sheet 切换 -->
+  <view class="panel" wx:if="{{ready && sheet}}">
+
+    <block wx:if="{{sheet === 'palette'}}">
+      <view class="panel-head">
+        <text class="panel-t">{{t.palette}}</text>
+        <text class="panel-x" catchtap="onCloseSheet">{{t.close}}</text>
+      </view>
+      <view class="swatches">
+        <view
+          wx:for="{{palettes}}"
+          wx:key="id"
+          class="sw {{item.id === paletteId ? 'on' : ''}}"
+          style="background: {{item.bg}}; border-color: {{item.id === paletteId ? item.dot : item.line}}"
+          data-id="{{item.id}}"
+          catchtap="onPalette"
+        >
+          <view class="sw-dot" style="background: {{item.dot}}"></view>
+          <text class="sw-name">{{item.name}}</text>
+        </view>
+      </view>
+    </block>
+
+    <block wx:if="{{sheet === 'sign'}}">
+      <view class="panel-head">
+        <text class="panel-t">{{t.sign}}</text>
+        <text class="panel-x" catchtap="onCloseSheet">{{t.close}}</text>
+      </view>
+      <input
+        class="sign-input"
+        value="{{sign}}"
+        placeholder="{{t.sign_ph}}"
+        placeholder-class="sign-ph"
+        maxlength="{{signMax}}"
+        confirm-type="done"
+        bindinput="onSignInput"
+        bindblur="onSignBlur"
+      />
+      <view class="panel-sub">{{t.sign_hint}}</view>
+    </block>
+
+    <block wx:if="{{sheet === 'sticker'}}">
+      <view class="panel-head">
+        <text class="panel-t">{{t.sticker}}</text>
+        <text class="panel-x" catchtap="onCloseSheet">{{editing ? t.st_done : t.close}}</text>
+      </view>
+
+      <view class="chips">
+        <view
+          wx:for="{{chips}}"
+          wx:key="id"
+          class="chip"
+          data-id="{{item.id}}"
+          catchtap="onAddSticker"
+        >{{item.name}}</view>
+      </view>
+
+      <view class="panel-sub">{{t.st_hint}}</view>
+
+      <view class="st-ops" wx:if="{{editing}}">
+        <view class="st-op" data-d="1" catchtap="onResize">{{t.st_bigger}}</view>
+        <view class="st-op" data-d="-1" catchtap="onResize">{{t.st_smaller}}</view>
+        <view class="st-op" catchtap="onRotate">{{t.st_rotate}}</view>
+        <view class="st-op" catchtap="onRemoveSticker">{{t.st_remove}}</view>
+        <view class="st-op" catchtap="onClearStickers">{{t.st_clear}}</view>
+      </view>
+    </block>
+  </view>
+
+  <!-- 创作入口 -->
+  <view class="tools" wx:if="{{ready}}">
+    <view class="tool {{sheet === 'palette' ? 'on' : ''}}" data-name="palette" catchtap="onSheet">
+      <view class="tool-dot" style="background: {{palDot}}"></view>
+      <text class="tool-k">{{t.palette}}</text>
+    </view>
+    <view class="tool {{sheet === 'sign' ? 'on' : ''}}" data-name="sign" catchtap="onSheet">
+      <text class="tool-k">{{t.sign}}</text>
+    </view>
+    <view class="tool {{sheet === 'sticker' ? 'on' : ''}}" data-name="sticker" catchtap="onSheet">
+      <text class="tool-k">{{t.sticker}}</text>
+    </view>
+  </view>
 
   <view class="ops" wx:if="{{ready}}">
     <view class="op main" catchtap="onSave">{{t.save}}</view>

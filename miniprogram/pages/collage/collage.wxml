@@ -1,0 +1,42 @@
+<view class="page">
+
+  <view class="lead">
+    <text class="lead-t">{{t.lead}}</text>
+    <text class="lead-s">{{t.lead_sub}}</text>
+  </view>
+
+  <view class="stage" wx:if="{{imgPath}}">
+    <image class="preview" src="{{imgPath}}" mode="widthFix" show-menu-by-longpress />
+    <view class="mask" wx:if="{{busy}}">{{t.rendering}}</view>
+  </view>
+
+  <view class="grid" wx:if="{{items.length}}">
+    <view
+      wx:for="{{items}}"
+      wx:key="id"
+      class="cell {{item.at ? 'on' : ''}}"
+      data-id="{{item.id}}"
+      catchtap="onToggle"
+    >
+      <image class="thumb" src="{{item.thumb}}" mode="aspectFill" lazy-load />
+      <view class="badge" wx:if="{{item.at}}">{{item.at}}</view>
+      <view class="many" wx:if="{{item.n > 1 && !item.at}}">{{item.n}}</view>
+    </view>
+  </view>
+
+  <view class="empty" wx:if="{{!items.length}}">{{t.empty}}</view>
+
+  <view class="note" wx:if="{{note}}">{{note}}</view>
+  <view class="note count" wx:if="{{count >= 2}}">{{t.count}}</view>
+
+  <view class="ops" wx:if="{{imgPath}}">
+    <view class="op main" catchtap="onSave">{{t.save}}</view>
+    <view class="op" catchtap="onShare">{{t.share}}</view>
+    <view class="op" catchtap="onClear">{{t.clear}}</view>
+  </view>
+
+  <!-- 离屏画布：只负责绘制与导出 -->
+  <canvas type="2d" id="collage" class="cv"></canvas>
+</view>
+
+<dialog-view />

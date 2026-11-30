@@ -14,6 +14,8 @@
 const i18n = require('./i18n')
 const stack = require('./stack')
 const tagtext = require('./tagtext')
+const sticker = require('./sticker')
+const palette = require('./palette')
 
 const WIDTH = 750
 const PAD = 60
@@ -43,15 +45,21 @@ const CODE_RADIUS = 26
 const CODE_GAP = 44            // 扫码区底边到页脚分隔线的距离
 const CODE_TEXT_GAP = 36       // 码与右侧文字的间距
 
-const COLOR = {
-  bg: '#FBF8F3',
-  paper: '#FFFFFF',
-  ink: '#2C2723',
-  ink2: '#8B8178',
-  accent: '#C4713F',
-  accentBg: '#F8ECE0',
-  line: '#EFE5D8',
-  tag: '#F3EDE3'
+/**
+ * 默认色板（暖纸）。真正的取色在 paint 里按 opts.palette 走，
+ * 这个常量只为两件事留着：没有传 palette 的老调用（成册、拼贴的兜底）、
+ * 以及需要"最浅一档线色"的地方。
+ */
+const COLOR = palette.get(palette.DEFAULT)
+
+/** #RRGGBB → rgba(r,g,b,0)。顶部暖晕的终点要用底色透明版，不能写死暖白 */
+function fade(hex) {
+  const s = String(hex || '#FFFFFF').replace('#', '')
+  const h = s.length === 3 ? s.split('').map(c => c + c).join('') : s
+  const r = parseInt(h.slice(0, 2), 16) || 0
+  const g = parseInt(h.slice(2, 4), 16) || 0
+  const b = parseInt(h.slice(4, 6), 16) || 0
+  return 'rgba(' + r + ',' + g + ',' + b + ',0)'
 }
 
 const BODY_FONT = '38px sans-serif'
@@ -216,7 +224,8 @@ function drawCover(ctx, image, x, y, w, h) {
  * 与首页卡片同构——卡片里是 box-shadow，这里用 canvas 的 shadow，
  * 参数按 1:1 从 wxss 的 rpx 值取（0 10rpx 26rpx rgba(44,39,35,.14)）。
  */
-function paintFrame(ctx, image, left, top, rot) {
+function paintFrame(ctx, image, left, top, rot, C) {
+  const col = C || COLOR
   const w = stack.FRAME_W
   const h = stack.FRAME_H
   const pad = stack.FRAME_PAD
@@ -229,11 +238,11 @@ function paintFrame(ctx, image, left, top, rot) {
   ctx.translate(left + w / 2, top + h / 2)
   ctx.rotate((rot * Math.PI) / 180)
 
-  ctx.shadowColor = 'rgba(44,39,35,0.14)'
+  ctx.shadowColor = col.shadow
   ctx.shadowBlur = 26
   ctx.shadowOffsetY = 10
   roundRect(ctx, -w / 2, -h / 2, w, h, stack.FRAME_RADIUS)
-  ctx.fillStyle = COLOR.paper
+  ctx.fillStyle = col.paper
   ctx.fill()
   // 投影只给相纸本身，别糊到照片上
   ctx.shadowColor = 'transparent'
@@ -247,7 +256,7 @@ function paintFrame(ctx, image, left, top, rot) {
     drawCover(ctx, image, ix, iy, iw, ih)
   } else {
     // 文件被系统清掉：留一块米色，不留白洞（与卡片加载前的占位同色）
-    ctx.fillStyle = COLOR.tag
+    ctx.fillStyle = col.tag
     ctx.fillRect(ix, iy, iw, ih)
   }
   ctx.restore()
@@ -264,7 +273,8 @@ function paintFrame(ctx, image, left, top, rot) {
  * @param {number} y0
  * @param {number} boxW
  */
-function paintPhotos(ctx, block, images, x0, y0, boxW) {
+function paintPhotos(ctx, block, images, x0, y0, boxW, C) {
+  const col = C || COLOR
   if (block.single) {
     const h = block.height
     ctx.save()
@@ -272,7 +282,7 @@ function paintPhotos(ctx, block, images, x0, y0, boxW) {
     ctx.clip()
     if (images[0]) drawCover(ctx, images[0], x0, y0, boxW, h)
     else {
-      ctx.fillStyle = COLOR.tag
+      ctx.fillStyle = col.tag
       ctx.fillRect(x0, y0, boxW, h)
     }
     ctx.restore()
@@ -288,7 +298,7 @@ function paintPhotos(ctx, block, images, x0, y0, boxW) {
       .map((f, i) => ({ f: f, i: i }))
       .sort((a, b) => a.f.z - b.f.z)
     ordered.forEach(item => {
-      paintFrame(ctx, images[idx + item.i], x0 + item.f.x, y + item.f.y, item.f.r)
+      paintFrame(ctx, images[idx + item.i], x0 + item.f.x, y + item.f.y, item.f.r, col)
     })
     idx += cluster.size
     y += cluster.height
@@ -300,22 +310,27 @@ function paintPhotos(ctx, block, images, x0, y0, boxW) {
  * @param {CanvasRenderingContext2D} ctx
  * @param {object} record
  * @param {object} layout measure 的返回值
- * @param {{images?:Array, brandImage?:object}} opts images 与 pathsOf(record) 一一对应；
- *        brandImage 是页脚小图标，为 null 时只画品牌名
+ * @param {{images?:Array, brandImage?:object, palette?:object, sign?:string,
+ *          stickers?:Array}} opts images 与 pathsOf(record) 一一对应；
+ *        brandImage 是页脚小图标，为 null 时只画品牌名；
+ *        palette 是 palette.js 里的一套配色，缺省用暖纸；
+ *        sign 是自定义署名，给了就替代品牌名（也不再画品牌图标）；
+ *        stickers 是 [{id,x,y,s,r}]，x/y 是中心点归一化坐标
  */
 function paint(ctx, record, layout, opts) {
   const o = opts || {}
+  const C = o.palette || COLOR
   const maxWidth = WIDTH - PAD * 2
   const H = layout.height
 
   // 底色
-  ctx.fillStyle = COLOR.bg
+  ctx.fillStyle = C.bg
   ctx.fillRect(0, 0, WIDTH, H)
 
   // 顶部一条极淡的暖色晕，避免整张图太平
   const grad = ctx.createLinearGradient(0, 0, 0, 260)
-  grad.addColorStop(0, '#F7EDE2')
-  grad.addColorStop(1, 'rgba(251,248,243,0)')
+  grad.addColorStop(0, C.glow)
+  grad.addColorStop(1, fade(C.bg))
   ctx.fillStyle = grad
   ctx.fillRect(0, 0, WIDTH, 260)
 
@@ -326,16 +341,16 @@ function paint(ctx, record, layout, opts) {
   ctx.font = '26px sans-serif'
   const badgeW = ctx.measureText(label).width + 40
   roundRect(ctx, PAD, topY, badgeW, 44, 12)
-  ctx.fillStyle = COLOR.accentBg
+  ctx.fillStyle = C.accentBg
   ctx.fill()
-  ctx.fillStyle = COLOR.accent
+  ctx.fillStyle = C.accent
   ctx.textAlign = 'left'
   ctx.textBaseline = 'middle'
   ctx.fillText(label, PAD + 20, topY + 23)
 
   // 日期（右对齐）
   ctx.font = '26px sans-serif'
-  ctx.fillStyle = COLOR.ink2
+  ctx.fillStyle = C.ink2
   ctx.textAlign = 'right'
   ctx.fillText(dateText(record.createdAt), WIDTH - PAD, topY + 23)
 
@@ -345,7 +360,7 @@ function paint(ctx, record, layout, opts) {
   // 正文
   let y = topY + 44 + 52
   ctx.font = BODY_FONT
-  ctx.fillStyle = COLOR.ink
+  ctx.fillStyle = C.ink
   layout.lines.forEach(line => {
     y += BODY_LINE - 18
     ctx.fillText(line, PAD, y)
@@ -359,9 +374,9 @@ function paint(ctx, record, layout, opts) {
     layout.tagRows.forEach(row => {
       row.forEach(item => {
         roundRect(ctx, PAD + item.x, y, item.w, 44, 22)
-        ctx.fillStyle = COLOR.tag
+        ctx.fillStyle = C.tag
         ctx.fill()
-        ctx.fillStyle = COLOR.ink2
+        ctx.fillStyle = C.ink2
         ctx.fillText('#' + item.tag, PAD + item.x + 18, y + 30)
       })
       y += 56
@@ -371,7 +386,7 @@ function paint(ctx, record, layout, opts) {
   // 配图
   if (layout.photo) {
     y += PHOTO_GAP
-    paintPhotos(ctx, layout.photo, o.images || [], PAD, y, maxWidth)
+    paintPhotos(ctx, layout.photo, o.images || [], PAD, y, maxWidth, C)
     y += layout.photo.height
   }
 
@@ -389,7 +404,7 @@ function paint(ctx, record, layout, opts) {
     ctx.shadowBlur = 24
     ctx.shadowOffsetY = 8
     roundRect(ctx, PAD, codeTop, CODE_SIZE, CODE_SIZE, CODE_RADIUS)
-    ctx.fillStyle = COLOR.paper
+    ctx.fillStyle = C.paper
     ctx.fill()
     ctx.restore()
 
@@ -404,20 +419,20 @@ function paint(ctx, record, layout, opts) {
 
     const tx = PAD + CODE_SIZE + CODE_TEXT_GAP
     ctx.textAlign = 'left'
-    ctx.fillStyle = COLOR.ink
+    ctx.fillStyle = C.ink
     ctx.font = 'bold 32px sans-serif'
     ctx.fillText(i18n.t('poster:scan_title'), tx, codeTop + 48)
 
     ctx.font = '24px sans-serif'
-    ctx.fillStyle = COLOR.ink2
+    ctx.fillStyle = C.ink2
     ctx.fillText(i18n.t('poster:scan_1'), tx, codeTop + 92)
     ctx.fillText(i18n.t('poster:scan_2'), tx, codeTop + 128)
 
-    ctx.fillStyle = '#A79B8C'
+    ctx.fillStyle = C.muted
     ctx.fillText(i18n.t('poster:scan_3'), tx, codeTop + 164)
   }
 
-  ctx.strokeStyle = COLOR.line
+  ctx.strokeStyle = C.line
   ctx.lineWidth = 1
   ctx.beginPath()
   ctx.moveTo(PAD, lineY)
@@ -425,21 +440,31 @@ function paint(ctx, record, layout, opts) {
   ctx.stroke()
 
   const footY = lineY + 48
+  const footText = o.sign || i18n.t('poster:brand')
   let textX = PAD
-  // 图标加载失败也要有品牌：只是少了那个小方图，名称照画
-  if (o.brandImage) {
+  // 签了名就不画品牌图标：图标是"这是灵感随时记"，署名是"这是我的图"，两种主语
+  if (o.brandImage && !o.sign) {
     const iconY = footY - BRAND_LIFT - BRAND_SIZE / 2
     ctx.drawImage(o.brandImage, PAD, iconY, BRAND_SIZE, BRAND_SIZE)
     textX = PAD + BRAND_SIZE + 12
   }
   ctx.font = '26px sans-serif'
   ctx.textAlign = 'left'
-  ctx.fillStyle = COLOR.ink2
-  ctx.fillText(i18n.t('poster:brand'), textX, footY)
+  ctx.fillStyle = C.ink2
+  ctx.fillText(footText, textX, footY)
 
   ctx.textAlign = 'right'
-  ctx.fillStyle = '#B8AB99'
+  ctx.fillStyle = C.muted
   ctx.fillText(i18n.t('poster:slogan'), WIDTH - PAD, footY)
+
+  // 贴纸最后画：它压在正文、照片、页脚之上，用户摆哪儿就是哪儿
+  const placed = o.stickers
+  if (placed && placed.length) {
+    placed.forEach(p => {
+      const size = sticker.BASE * (p.s || 1)
+      sticker.paint(ctx, p.id, p.x * WIDTH, p.y * H, size, C, p.r)
+    })
+  }
 }
 
 /**
@@ -561,5 +586,6 @@ module.exports = {
   loadCode,
   drawCover,
   wrapText,
-  roundRect
+  roundRect,
+  fade
 }
