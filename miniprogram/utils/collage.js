@@ -29,6 +29,15 @@ const CODE_R = 22
 
 const MIN_IMAGES = 2
 const MAX_IMAGES = 9
+/**
+ * 免费用户上限 4 张。
+ *
+ * 拼贴对所有人开放——它是这个应用最容易被转发的形态：一张图里有 4 张照片、
+ * 页脚有码，转发一次就等于发一次名片。锁在 4 张既让人尝到味道，
+ * 又留了明确的升级理由（9 格才摆得下"这个月"）。
+ * 4 张的版面是 2×2，本身就是一个完整好看的方块，不是残废版。
+ */
+const FREE_MAX = 4
 
 /** 每种张数用几列。3 张不用这张表，单独排版 */
 const COLS = { 1: 1, 2: 2, 3: 3, 4: 2, 5: 3, 6: 3, 7: 4, 8: 4, 9: 3 }
@@ -36,6 +45,15 @@ const COLS = { 1: 1, 2: 2, 3: 3, 4: 2, 5: 3, 6: 3, 7: 4, 8: 4, 9: 3 }
 function grid(n) {
   const cols = COLS[n] || 3
   return { cols: cols, rows: Math.ceil(n / cols) }
+}
+
+/**
+ * 当前能选几张。规则只写在这里一处——页面若自己写 `? 9 : 4`，
+ * 以后改上限就会漏改一处，变成"免费用户能选 9 张但版面按 4 张画"。
+ * @param {boolean} licensed
+ */
+function maxFor(licensed) {
+  return licensed ? MAX_IMAGES : FREE_MAX
 }
 
 /**
@@ -207,8 +225,10 @@ module.exports = {
   CODE_R,
   MIN_IMAGES,
   MAX_IMAGES,
+  FREE_MAX,
   COLS,
   grid,
+  maxFor,
   cells,
   dateText,
   fitText,

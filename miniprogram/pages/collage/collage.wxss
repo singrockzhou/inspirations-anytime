@@ -98,6 +98,11 @@
   border-color: var(--accent, #c4713f);
 }
 
+/* 选满了：剩下的格子变淡。只变淡、不加"+"——那个加号点了会报错，比不显示更糟 */
+.cell.dim {
+  opacity: 0.42;
+}
+
 .thumb {
   display: block;
   width: 100%;

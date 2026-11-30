@@ -16,7 +16,11 @@ Page({
     imgPath: '',
     busy: false,
     note: '',
-    canUse: true,
+    /** 当前能选几张：免费 4、创作包 9。不是"能不能用"，是"用到哪" */
+    max: collage.FREE_MAX,
+    /** 已经选满：剩下的格子变淡，别让人一张张点过去才知道到顶了 */
+    full: false,
+    licensed: false,
     palDot: '',
     title: '',
     titleLen: 0,
@@ -26,15 +30,20 @@ Page({
   onLoad() {
     const saved = deco.getTitle()
     this.draft = saved
+    // 拼贴本身对所有人生效，权益只决定上限，没有"整页锁住"这回事
+    const licensed = edition.can('compose')
+    // 免费用户固定暖纸：palette.saved() 是本地存储，体验期存过的色板不该跟着走
+    const palId = licensed ? palette.saved() : 'warm'
     this.setData({
       t: i18n.pack('collage'),
-      canUse: edition.can('compose'),
+      licensed: licensed,
+      max: collage.maxFor(licensed),
       title: saved,
       titleLen: saved.length
     })
     i18n.title('collage:nav')
     this.picked = []
-    this.setData({ palDot: palette.get(palette.saved()).accent })
+    this.setData({ palDot: palette.get(palId).accent })
   },
 
   onReady() {
@@ -63,17 +72,20 @@ Page({
   },
 
   onToggle(e) {
-    if (!this.data.canUse) {
-      this.setData({ note: i18n.t('create:locked') })
-      return
-    }
     const id = e.currentTarget.dataset.id
     const at = this.picked.indexOf(id)
     if (at >= 0) {
       this.picked.splice(at, 1)
     } else {
-      if (this.picked.length >= collage.MAX_IMAGES) {
-        this.setData({ note: i18n.t('collage:over', { m: collage.MAX_IMAGES }) })
+      const max = this.data.max || collage.FREE_MAX
+      if (this.picked.length >= max) {
+        // 卡在 4 张的是免费用户，得告诉他"为什么停在这里"和"怎么解开"，
+        // 只说"最多 4 张"会让人以为这是产品的极限
+        this.setData({
+          note: this.data.licensed
+            ? i18n.t('collage:over', { m: max })
+            : i18n.t('collage:over_free', { free: max, full: collage.MAX_IMAGES })
+        })
         return
       }
       this.picked.push(id)
@@ -83,6 +95,7 @@ Page({
       items: this.decorate(this.data.items),
       picked: this.picked.slice(),
       count: this.picked.length,
+      full: this.picked.length >= (this.data.max || collage.FREE_MAX),
       note: note
     })
     this.schedule()
@@ -90,7 +103,14 @@ Page({
 
   onClear() {
     this.picked = []
-    this.setData({ picked: [], count: 0, note: '', imgPath: '', items: this.decorate(this.data.items) })
+    this.setData({
+      picked: [],
+      count: 0,
+      full: false,
+      note: '',
+      imgPath: '',
+      items: this.decorate(this.data.items)
+    })
   },
 
   /** 连点几张时不要每张都重排一次；停手 260ms 再画 */
@@ -148,8 +168,9 @@ Page({
         canvas.height = collage.H
         ctx.setTransform(1, 0, 0, 1, 0, 0)
         collage.paint(ctx, r.imgs, {
-          palette: palette.get(palette.saved()),
-          sign: deco.getSign(),
+          // 免费用户不给读本地存过的色板，否则体验期留下的选择会变成永久权益
+          palette: palette.get(this.data.licensed ? palette.saved() : 'warm'),
+          sign: this.data.licensed ? deco.getSign() : '',
           // 用 draft 而不是 data.title：打字过程中 data 里还是上一次落库的值
           title: this.draft === undefined ? this.data.title : this.draft,
           codeImage: this.codeImage,

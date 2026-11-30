@@ -32,7 +32,13 @@ const TRIAL = true
 /** 首发只卖这一个道具；将来加道具时它的权益并入本 license，不要开第二个 KEY */
 const PRODUCT = 'bundle_creator_pack'
 
-/** 权益位。新增能力往这里加，can() 自动生效，不要在页面里写 if (licensed) */
+/**
+ * 权益位。新增能力往这里加，can() 自动生效，不要在页面里写 if (licensed)
+ *
+ * 注意 `compose` 的含义是"拼贴不受 4 张限制"，不是"能不能拼贴"：
+ * 拼贴对所有人开放（它带码、最容易被转发，是免费用户能自己看到价值的地方），
+ * 付费买到的是 5–9 格，不是"从不能用到能用"。
+ */
 const FEATURES = ['album', 'palette', 'sign', 'sticker', 'compose']
 
 /** 运行期可改的放行状态，初值来自上面的 TRIAL */

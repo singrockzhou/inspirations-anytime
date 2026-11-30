@@ -2,7 +2,7 @@
 
   <view class="lead">
     <text class="lead-t">{{t.lead}}</text>
-    <text class="lead-s">{{t.lead_sub}}</text>
+    <text class="lead-s">{{licensed ? t.lead_sub : t.lead_sub_free}}</text>
   </view>
 
   <view class="stage" wx:if="{{imgPath}}">
@@ -30,7 +30,7 @@
     <view
       wx:for="{{items}}"
       wx:key="id"
-      class="cell {{item.at ? 'on' : ''}}"
+      class="cell {{item.at ? 'on' : ''}} {{full && !item.at ? 'dim' : ''}}"
       data-id="{{item.id}}"
       catchtap="onToggle"
     >

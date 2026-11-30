@@ -446,6 +446,12 @@ console.log('8) 拼贴：1–9 张的格子数与占位')
   ok('画布总高 = 边距 + 内容区 + 页脚', collage.H === collage.PAD + collage.AREA + collage.FOOT)
   ok('输出是 1080 宽', collage.W === 1080)
   ok('最少 2 张、最多 9 张', collage.MIN_IMAGES === 2 && collage.MAX_IMAGES === 9)
+  ok('免费上限 4 张，且小于付费上限', collage.FREE_MAX === 4 && collage.FREE_MAX < collage.MAX_IMAGES)
+  ok('免费上限正好是 2×2 的完整版面（不是残缺版）',
+    collage.cells(collage.FREE_MAX).length === 4 && collage.grid(collage.FREE_MAX).cols === 2)
+  ok('免费上限不低于最少张数', collage.FREE_MAX >= collage.MIN_IMAGES)
+  ok('上限规则只有一处：maxFor(false)=4、maxFor(true)=9',
+    collage.maxFor(false) === collage.FREE_MAX && collage.maxFor(true) === collage.MAX_IMAGES)
 }
 
 /* ================= 9. 拼贴：画出来的东西 ================= */
@@ -550,7 +556,12 @@ console.log('10) 页面接线：入口、门禁、只认照片记录')
   ok('我的页有拼贴入口', /onCollage/.test(me) && /row_collage/.test(me))
 
   const page = read('pages/collage/collage.js')
-  ok('拼贴页走权益门禁 compose', /edition\.can\('compose'\)/.test(page))
+  // 拼贴对所有人开放：权益只决定张数上限，不再整页拦截
+  ok('拼贴页用 compose 决定上限，而不是能不能用',
+    /edition\.can\('compose'\)/.test(page) && /collage\.maxFor\(licensed\)/.test(page))
+  ok('没有"没解锁就整页不能用"的硬门禁', !/canUse/.test(page))
+  ok('卡在免费上限时说清楚创作包能到几张', /collage:over_free/.test(page))
+  ok('付费用户仍按 9 张判上限', /collage:over/.test(page))
   ok('只收 photo 类型记录', /r\.type !== 'photo'/.test(page))
   ok('用 pathsOf 取图（兼容老数据）', /poster\.pathsOf\(r\)/.test(page))
   ok('一次取全选中的图再画', /poster\.loadImages\(/.test(page))
@@ -569,6 +580,20 @@ console.log('10) 页面接线：入口、门禁、只认照片记录')
     /bindinput="onTitleInput"/.test(cwxml) && /t\.title_ph/.test(cwxml))
   ok('标题框有字数上限', /maxlength="\{\{titleMax\}\}"/.test(cwxml))
   ok('标题框只在拼出图之后出现', /wx:if="\{\{imgPath\}\}"/.test(cwxml))
+  ok('副标题按权益切换：免费写 2–4 张，不说 2–9',
+    /licensed \? t\.lead_sub : t\.lead_sub_free/.test(cwxml))
+  ok('选满后未选中的格子置灰（wxml 绑了 full + dim）',
+    /full && !item\.at \? 'dim'/.test(cwxml))
+  // 色板与署名都存在本地：不判权益的话，体验期存过的选择会变成免费永久权益
+  ok('免费用户不继承体验期存过的色板与署名',
+    /this\.data\.licensed \? palette\.saved\(\) : 'warm'/.test(page) &&
+      /licensed \? deco\.getSign\(\) : ''/.test(page))
+
+  // 同一句话里两个数字，替换必须都生效（漏一个就会把 {full} 印到图上）
+  const overFree = i18n.t('collage:over_free', { free: 4, full: 9 })
+  ok('升级提示把两个数字都填进去',
+    overFree.indexOf('4') >= 0 && overFree.indexOf('9') >= 0 && overFree.indexOf('{') < 0,
+    overFree)
 
   const posterPage = read('pages/poster/poster.js')
   ok('成图页读了色板', /palette\.saved\(\)/.test(posterPage))
