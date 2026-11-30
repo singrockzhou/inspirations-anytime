@@ -541,6 +541,7 @@ function loadCode(canvas) {
 module.exports = {
   WIDTH,
   PAD,
+  COLOR,
   MAX_PIXELS,
   BRAND_SRC,
   BRAND_SIZE,

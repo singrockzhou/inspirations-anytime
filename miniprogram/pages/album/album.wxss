@@ -1,0 +1,159 @@
+.page {
+  min-height: 100vh;
+  padding: 32rpx 40rpx calc(48rpx + env(safe-area-inset-bottom));
+}
+
+.head {
+  padding: 8rpx 0 24rpx;
+}
+
+.title {
+  display: block;
+  font-size: 34rpx;
+  color: var(--ink, #2c2723);
+  font-weight: 600;
+}
+
+.sub {
+  display: block;
+  margin-top: 10rpx;
+  font-size: 24rpx;
+  color: var(--ink-2, #8b8178);
+  line-height: 1.6;
+}
+
+.chips {
+  display: flex;
+  padding: 8rpx 0 4rpx;
+}
+
+.chip {
+  margin-right: 16rpx;
+  padding: 12rpx 28rpx;
+  border-radius: 32rpx;
+  border: 1rpx solid var(--line, #f0e7da);
+  background: #fff;
+  font-size: 26rpx;
+  color: var(--ink-2, #8b8178);
+}
+
+.chip.on {
+  border-color: var(--accent, #c4713f);
+  background: #f8ece0;
+  color: var(--accent-deep, #8f5730);
+}
+
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  padding: 12rpx 0 0;
+}
+
+.tag {
+  margin: 0 12rpx 12rpx 0;
+  padding: 8rpx 20rpx;
+  border-radius: 24rpx;
+  background: var(--beige, #f7f1e7);
+  font-size: 24rpx;
+  color: var(--ink-2, #8b8178);
+}
+
+.tag.on {
+  background: #f8ece0;
+  color: var(--accent-deep, #8f5730);
+}
+
+.count {
+  margin-top: 24rpx;
+  font-size: 28rpx;
+  color: var(--ink, #2c2723);
+}
+
+.capped {
+  margin-top: 8rpx;
+  font-size: 22rpx;
+  color: var(--warn, #b5673f);
+}
+
+.bar {
+  margin-top: 28rpx;
+  height: 8rpx;
+  border-radius: 4rpx;
+  background: var(--beige, #f7f1e7);
+  overflow: hidden;
+}
+
+.bar-in {
+  height: 100%;
+  border-radius: 4rpx;
+  background: var(--accent, #c4713f);
+  transition: width 0.2s ease;
+}
+
+.prog {
+  margin-top: 12rpx;
+  font-size: 24rpx;
+  color: var(--ink-2, #8b8178);
+}
+
+.ops {
+  display: flex;
+  align-items: center;
+  padding-top: 36rpx;
+}
+
+.op {
+  flex: 1;
+  height: 88rpx;
+  margin-left: 16rpx;
+  border-radius: 44rpx;
+  background: #fff;
+  border: 1rpx solid #efe6d8;
+  font-size: 28rpx;
+  color: var(--ink-2, #8b8178);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.op:first-child {
+  margin-left: 0;
+}
+
+.op.main {
+  background: var(--accent, #c4713f);
+  border-color: var(--accent, #c4713f);
+  color: #fff;
+}
+
+.op.off {
+  opacity: 0.4;
+}
+
+.op:active {
+  opacity: 0.82;
+}
+
+.note {
+  margin-top: 28rpx;
+  font-size: 26rpx;
+  color: var(--ink-2, #8b8178);
+  line-height: 1.6;
+}
+
+.preview {
+  margin-top: 16rpx;
+  padding: 20rpx 24rpx;
+  border-radius: 16rpx;
+  background: #f8ece0;
+  font-size: 24rpx;
+  color: var(--accent-deep, #8f5730);
+  line-height: 1.6;
+}
+
+/* 画布只负责画，不参与布局 */
+.cv {
+  position: fixed;
+  left: -2000px;
+  top: 0;
+}

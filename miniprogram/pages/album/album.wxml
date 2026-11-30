@@ -1,0 +1,53 @@
+<view class="page">
+
+  <view class="head">
+    <text class="title">{{t.lead}}</text>
+    <text class="sub">{{t.lead_sub}}</text>
+  </view>
+
+  <!-- 范围：先选时间，再选标签。两者是「与」，不是「或」 -->
+  <view class="chips">
+    <view
+      class="chip {{scope === item.v ? 'on' : ''}}"
+      wx:for="{{scopes}}"
+      wx:for-item="item"
+      wx:key="v"
+      data-v="{{item.v}}"
+      bindtap="onScope"
+    >{{item.label}}</view>
+  </view>
+
+  <view class="tags" wx:if="{{tags.length}}">
+    <view class="tag {{tag === '' ? 'on' : ''}}" data-v="" bindtap="onTag">{{t.tag_all}}</view>
+    <view
+      class="tag {{tag === item.tag ? 'on' : ''}}"
+      wx:for="{{tags}}"
+      wx:key="tag"
+      data-v="{{item.tag}}"
+      bindtap="onTag"
+    >#{{item.tag}}</view>
+  </view>
+
+  <view class="count">{{countText}}</view>
+  <view class="capped" wx:if="{{capped}}">{{cappedText}}</view>
+
+  <!-- 进度：40 条要跑半分钟，没有进度条用户会以为卡死 -->
+  <view class="bar" wx:if="{{running}}">
+    <view class="bar-in" style="width: {{pct}}%"></view>
+  </view>
+  <view class="prog" wx:if="{{running}}">{{progress}}</view>
+
+  <view class="ops">
+    <view class="op main {{n ? '' : 'off'}}" bindtap="onStart">{{running ? t.busy : t.start}}</view>
+    <view class="op" wx:if="{{running}}" bindtap="onStop">{{t.stop}}</view>
+  </view>
+
+  <view class="note" wx:if="{{note}}">{{note}}</view>
+  <view class="preview" wx:if="{{!licensed}}">{{t.preview_note}}</view>
+
+  <!-- 离屏画布：只用来画和导出，不参与布局 -->
+  <canvas type="2d" id="album" class="cv" style="width: 750px; height: 400px"></canvas>
+</view>
+
+<!-- 统一对话框：页面内只挂一个，命令式调用见 utils/dialog.js -->
+<dialog-view />

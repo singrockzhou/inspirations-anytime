@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>灵感随时记 · 目标用户画像与地域分布分析</title>
+<style>
+  @page { size: A4; margin: 18mm 17mm 16mm 17mm; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    font-family: "Microsoft YaHei", "PingFang SC", "Hiragino Sans GB", sans-serif;
+    font-size: 10.2pt; line-height: 1.72; color: #1f2328;
+    -webkit-font-smoothing: antialiased;
+    width: 176mm; margin: 0 auto;
+  }
+  @media print { body { width: auto; margin: 0; } }
+  p { margin: 0 0 7pt; text-align: justify; }
+  strong { font-weight: 700; color: #111; }
+  em { font-style: normal; background: #f4efe4; padding: 0 2px; }
+
+  .cover { padding-bottom: 12pt; border-bottom: 2px solid #1f2328; margin-bottom: 14pt; }
+  .kicker { font-size: 8.4pt; letter-spacing: 2.4pt; color: #8a7d68; text-transform: uppercase; margin-bottom: 8pt; }
+  h1 { font-size: 21pt; line-height: 1.3; margin: 0 0 6pt; font-weight: 700; letter-spacing: -0.3pt; }
+  .sub { font-size: 10.5pt; color: #5b6470; margin-bottom: 12pt; }
+  .meta { display: flex; gap: 26pt; font-size: 8.6pt; color: #6b7280; }
+  .meta b { color: #1f2328; font-weight: 700; }
+
+  h2 { font-size: 12.6pt; margin: 18pt 0 7pt; padding-left: 9pt; border-left: 3pt solid #8a7d68; font-weight: 700; page-break-after: avoid; }
+  h3 { font-size: 10.6pt; margin: 12pt 0 5pt; font-weight: 700; color: #2c333b; page-break-after: avoid; }
+
+  .lead { background: #faf8f3; border: 0.6pt solid #e6e0d3; border-radius: 3pt; padding: 9pt 11pt; margin: 0 0 12pt; font-size: 10pt; }
+  .lead b { color: #7a5c2e; }
+
+  table { width: 100%; border-collapse: collapse; margin: 6pt 0 10pt; font-size: 9.2pt; page-break-inside: avoid; }
+  th { background: #f2efe8; text-align: left; font-weight: 700; padding: 5pt 7pt; border-bottom: 0.8pt solid #cfc7b6; color: #3b3f45; }
+  td { padding: 5pt 7pt; border-bottom: 0.5pt solid #e8e4da; vertical-align: top; }
+  td.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  tr:last-child td { border-bottom: 0.8pt solid #cfc7b6; }
+  .muted { color: #6b7280; font-size: 8.6pt; }
+
+  .tag { display: inline-block; font-size: 7.6pt; padding: 1pt 5pt; border-radius: 2pt; font-weight: 700; letter-spacing: 0.3pt; white-space: nowrap; }
+  .t-ok { background: #e3f0e6; color: #2c6b3f; }
+  .t-inf { background: #fbf0dd; color: #8a5a12; }
+  .t-unk { background: #ececec; color: #4a4a4a; }
+
+  .cols { display: flex; gap: 9pt; margin: 8pt 0 10pt; page-break-inside: avoid; }
+  .col { flex: 1; border: 0.6pt solid #e6e0d3; border-radius: 3pt; padding: 8pt 9pt; }
+  .col h4 { margin: 0 0 5pt; font-size: 9.6pt; font-weight: 700; }
+  .col p { margin: 0 0 4pt; font-size: 9pt; line-height: 1.62; }
+  .col.core { background: #fbf7ef; border-color: #d8c9a8; }
+  .col.mid { background: #f8f9fa; }
+  .col.not { background: #f6f6f6; border-style: dashed; }
+
+  ul, ol { margin: 4pt 0 9pt; padding-left: 16pt; }
+  li { margin-bottom: 4pt; }
+
+  .steps { counter-reset: s; list-style: none; padding-left: 0; }
+  .steps li { counter-increment: s; position: relative; padding-left: 22pt; margin-bottom: 7pt; }
+  .steps li::before {
+    content: counter(s); position: absolute; left: 0; top: 1pt;
+    width: 14pt; height: 14pt; line-height: 14pt; text-align: center;
+    background: #1f2328; color: #fff; border-radius: 50%; font-size: 8pt; font-weight: 700;
+  }
+
+  .warn { border-left: 2.4pt solid #c08a2e; background: #fdf8ee; padding: 7pt 10pt; margin: 8pt 0 10pt; font-size: 9.4pt; page-break-inside: avoid; }
+  .warn b { color: #8a5a12; }
+
+  .src { font-size: 8.4pt; line-height: 1.65; color: #4b5563; }
+  .src li { margin-bottom: 3.5pt; }
+  .src code { font-family: Consolas, monospace; font-size: 7.6pt; color: #6b7280; word-break: break-all; }
+
+  .foot { margin-top: 16pt; padding-top: 8pt; border-top: 0.6pt solid #ddd8cc; font-size: 8.2pt; color: #8a8f96; }
+  .keep { page-break-inside: avoid; }
+</style>
+</head>
+<body>
+
+<div class="cover">
+  <div class="kicker">Product Analysis</div>
+  <h1>灵感随时记 · 目标用户画像<br>与地域分布分析</h1>
+  <div class="sub">哪些人在用、可能集中在哪些省，以及哪些结论有出处、哪些只是推断</div>
+  <div class="meta">
+    <div><b>2026-11-29</b>　编制</div>
+    <div><b>v1.0</b>　基于 1.8.5 已上线版本</div>
+    <div><b>用途</b>　1.8.6 定价与渠道判断</div>
+  </div>
+</div>
+
+<div class="lead">
+<b>一句话结论：</b>能查实的是「中国网民和各省的盘子」，查不到的是「这个产品自己的分省分布」。后者零后端、不登录，任何第三方都测不到，<b>只有小程序后台的用户画像能给真答案</b>。本文把每条结论标了证据等级，凡无出处的都写明是推断。
+</div>
+
+<h2>一、数据边界：三类可查，一类查不到</h2>
+
+<p>讨论用户画像最容易出问题的地方，是把「行业大盘」当成「我的用户」。所以先划清边界。</p>
+
+<table>
+  <tr><th style="width:22%">数据类别</th><th style="width:20%">能不能查</th><th>说明</th></tr>
+  <tr><td>中国网民宏观结构</td><td><span class="tag t-ok">已核实</span></td><td>CNNIC 第 57 次《中国互联网络发展状况统计报告》，2025 年 12 月数据，原始 PDF 可下载</td></tr>
+  <tr><td>各省人口与通信用户规模</td><td><span class="tag t-ok">已核实</span></td><td>各省 2025 年统计公报、各省通信管理局年度公报、工信部通信业统计公报</td></tr>
+  <tr><td>同类工具 App 的用户画像</td><td><span class="tag t-ok">已核实</span></td><td>艾瑞、易观千帆，但均为 <b>App 口径</b>且多数偏旧，只能作参照，不能直接套用</td></tr>
+  <tr><td><b>本产品的分省分布</b></td><td><span class="tag t-unk">查不到</span></td><td>零后端、不登录，第三方监测工具无法覆盖。第三方若给出具体百分比，即为编造</td></tr>
+</table>
+
+<div class="warn">
+<b>必须提醒：</b>网上搜索「笔记类 App 用户画像」，能搜到「印象笔记男性 80%」「北上广为主」这类数字，来源多为自媒体体验报告，样本量与方法均未披露。<b>本文未采用</b>，仅在此说明为何不采用。
+</div>
+
+<h2>二、目标用户：三层，不是一个词</h2>
+
+<div class="cols">
+  <div class="col core">
+    <h4>核心层 · 想法密度高</h4>
+    <p>一天里有 1–3 次「突然想到一句」的时刻。</p>
+    <p>装过备忘录又放弃：要起标题、要选文件夹、要登录同步。</p>
+    <p>对「上传」两个字敏感。</p>
+  </div>
+  <div class="col mid">
+    <h4>次核心 · 内容生产者</h4>
+    <p>写公众号、做课、写方案、开会多。</p>
+    <p>需求是「素材池」，会真正用到 25 个模板。</p>
+    <p><b>1.8.6 买断的实际买家。</b></p>
+  </div>
+  <div class="col not">
+    <h4>非目标 · 要同步要协作</h4>
+    <p>需要多端同步、多人共享、知识体系。</p>
+    <p>识别方式：一问「能不能在电脑上写」，就不是用户。</p>
+    <p>结构上给不了，争了会变成另一个 flomo。</p>
+  </div>
+</div>
+
+<h3>核心层的年龄判断：25–39 岁</h3>
+
+<p>这是 <span class="tag t-inf">推断</span>，不是数据。间接依据是同类产品偏年轻：有道云笔记 35 岁及以下占 77.69%（艾瑞 2020，经 PRD 二手引用）、滴答清单 30 岁以下占 69.45%（易观千帆 2024，经体验报告二手引用）。</p>
+
+<p>但这两个数字<b>不能直接套用</b>：它们都是需要组织、需要同步的「重工具」，与本品定位相反。真正的理由是年龄段的双重条件——既有工作待办又有生活琐事，想法密度最高；又已经用过足够多 App，对登录和上传产生了疲劳。</p>
+
+<h2>三、四个维度：两个能说，两个不能说</h2>
+
+<table>
+  <tr><th style="width:14%">维度</th><th style="width:30%">结论</th><th style="width:12%">等级</th><th>依据与保留意见</th></tr>
+  <tr>
+    <td>年龄</td>
+    <td>25–39 岁为主</td>
+    <td><span class="tag t-inf">推断</span></td>
+    <td>同类产品支持「偏年轻」，但口径不同，需后台验证</td>
+  </tr>
+  <tr>
+    <td>城市线级</td>
+    <td>一二线 + 新一线占比<b>高于</b>微信大盘</td>
+    <td><span class="tag t-inf">推断</span></td>
+    <td>腾讯广告招商文档：小程序封面广告「核心+重点城市 : 其他 = 1:2」，效率工具场景占 20.82%。但那是全体小程序，不是本品</td>
+  </tr>
+  <tr>
+    <td>性别</td>
+    <td><b>不下结论</b></td>
+    <td><span class="tag t-unk">待确认</span></td>
+    <td>同类产品自相矛盾：有道偏男（2020）、滴答偏女 57.15%（2024）。本品更接近「随手记」而非「知识管理」，两者都可能</td>
+  </tr>
+  <tr>
+    <td>设备</td>
+    <td>iPhone 占比可能显著高于大盘</td>
+    <td><span class="tag t-inf">推断</span></td>
+    <td>最能验证「人群质量」的单一指标，后台可直接读</td>
+  </tr>
+</table>
+
+<p class="muted">性别一项刻意留空。在产品形态未验证前给出性别结论，等于用一个不可靠的数字去指导投放，比不写更糟。</p>
+
+<h2>四、省份：能给排序，不能给百分比</h2>
+
+<h3>4.1 可查的「盘子」</h3>
+
+<table>
+  <tr><th style="width:16%">省份</th><th style="width:30%">2025 年末常住人口</th><th style="width:18%">城镇化率</th><th>移动互联网用户</th></tr>
+  <tr><td>广东</td><td class="num">1.28 亿（+79 万，全国第一）</td><td class="num">76.58%</td><td class="num">1.74 亿户</td></tr>
+  <tr><td>山东</td><td class="num">1.004 亿（−37.17 万）</td><td class="num">67.54%</td><td class="num">1.06 亿户</td></tr>
+  <tr><td>河南</td><td class="num">9744 万（−41 万，连续五年下滑）</td><td class="num">59.95%</td><td class="num">—</td></tr>
+  <tr><td>江苏</td><td class="num">8518 万（首次负增长）</td><td class="num">76.2%</td><td class="num">—</td></tr>
+  <tr><td>浙江</td><td class="num">6701 万（+31 万，靠 38.9 万净流入）</td><td class="num">76.4%</td><td class="num">—</td></tr>
+  <tr><td>湖北</td><td class="num">—</td><td class="num">67.39%</td><td class="num">6026 万</td></tr>
+  <tr><td>云南</td><td class="num">—</td><td class="num">—</td><td class="num">4777 万</td></tr>
+</table>
+
+<div class="warn">
+<b>口径陷阱：</b>广东移动互联网用户 1.74 亿户、普及率 136 户/百人。这里的「户」不是「人」，一人多号普遍存在。<b>不要把移动互联网用户数当人口用</b>，否则会把广东的权重放大近一倍。
+</div>
+
+<h3>4.2 预期排序 <span class="tag t-inf">推断</span></h3>
+
+<p>只给顺序，不给百分比。排序逻辑是「人口规模 × 城镇化率 × 传播权重」三项相乘，前三项可查，第四项不可查，所以只能排序。</p>
+
+<ol>
+  <li><b>广东</b>——人口第一、城镇化 76.58%、微信生态最活跃，三项均列第一。</li>
+  <li><b>江苏、浙江</b>——城镇化 76% 上下，且是全国仅有的几个人口仍在流入的省份，工具付费意愿最强。</li>
+  <li><b>山东、河南</b>——人口巨大，但城镇化 67.5% / 59.95%，工具类渗透打折；河南连续五年人口净减少。</li>
+  <li><b>北京、上海</b>——人口基数小，但单用户价值最高，买断最容易成交。</li>
+  <li><b>四川、湖北、湖南</b>——省会集中度高，成都、武汉是内容消费重镇。</li>
+</ol>
+
+<h3>4.3 一个能查实的旁证</h3>
+
+<p>QuestMobile 2025 年春季报告提到，胖东来小程序的活跃用户省份分布「除河南外，以东部沿海和经济发达省份为主，其中山东、广东、江苏较为突出」。</p>
+
+<p>这说明<b>小程序的地域分布 = 内容来源地 + 沿海经济省</b>，而不是按人口比例均摊。套到本品上：若靠公众号获客，分布会向「公众号读者聚集地」收敛，而非向人口排序收敛。<b>这正是必须读后台、而不是读报告的原因。</b></p>
+
+<h2>五、后台怎么读：唯一能拿到真答案的地方</h2>
+
+<p>路径：小程序后台 → <b>数据分析 → 用户画像</b>。微信官方文档明确写明该模块提供「用户年龄、性别、地区、终端及机型分布」。</p>
+
+<ol class="steps">
+  <li><b>先看「未知」占比。</b>部分用户属性缺失会归入「未知」。若超过 30%，这份画像不要硬解读，样本不足。这是最常见的错误——直接看 Top10 得出「我们用户主要在广东」，实际一半是未知。</li>
+  <li><b>再看省份 Top10 有没有一省独大。</b>某省超过 25%，说明是地域性传播（某个群、某个本地公众号），不是全国性产品信号，需回溯来源。</li>
+  <li><b>再看年龄分布。</b>验证 25–39 岁假设。若 40+ 明显偏高，说明公众号读者年龄比估计的老，模板方向要调整。</li>
+  <li><b>最后看终端机型。</b>iPhone 占比是定价的先行指标，比任何第三方报告都准。</li>
+</ol>
+
+<div class="warn">
+<b>时间窗限制：</b>用户画像仅支持查看昨天、最近 7 天、最近 30 天，不能选任意区间。想拿稳定结论，需连续观察数个 30 天窗口，不要用一天的数据下判断。
+</div>
+
+<h2>六、对 1.8.6 的两个含义</h2>
+
+<div class="keep">
+<h3>6.1 定价不要现在定死</h3>
+
+<p>等 30 天画像出来再定。<span class="tag t-inf">推断</span></p>
+
+<ul>
+  <li>若 iPhone 占比过半、一二线为主：买断可往 <b>18–28 元</b> 走。</li>
+  <li>若三四线为主：压到 <b>9.9–12 元</b>，且首发卖「导出成册」比卖「模板扩展包」有效——下沉用户为「能拿出去的东西」付费，不为「更多模板」付费。</li>
+</ul>
+
+<p class="muted">此段为付费心理判断，无数据支撑，仅作方向参考。</p>
+</div>
+
+<h3>6.2 模板方向应跟着省份走</h3>
+
+<p>若山东、河南占比不低，25 个模板里的「周报」「会议纪要」这类职场模板是对的，但「读书笔记」「播客笔记」这类偏一二线生活方式的模板可减少。反之，若一二线占绝对多数，应补「选题灵感」「客户拜访记录」。</p>
+
+<h2>附：数据来源</h2>
+
+<ol class="src">
+  <li>中国互联网络信息中心（CNNIC）.《第 57 次中国互联网络发展状况统计报告》. 2026-02 发布，数据截至 2025-12。<br><code>cnnic.net.cn/NMediaFile/2026/0304/MAIN1772588317069TUXN3827X8.pdf</code></li>
+  <li>微信官方.《小程序数据分析》功能说明（用户画像含年龄、性别、地区、终端及机型）。<br><code>developers.weixin.qq.com/miniprogram/analysis/</code></li>
+  <li>各省 2025 年国民经济和社会发展统计公报（常住人口、城镇化率），经羊城晚报、腾讯新闻、黑龙江日报等汇总报道核对。</li>
+  <li>工业和信息化部.《2025 年通信业统计公报》；广东省、山东省、湖北省、云南省通信管理局 2025 年度行业统计公报（移动互联网用户数）。</li>
+  <li>腾讯广告.《微信小程序广告合约投放招商文档》——小程序封面广告用户画像与流量场景分布（城市比例、性别比例、效率工具占比）。</li>
+  <li>QuestMobile.《2025 中国移动互联网春季报告》——胖东来小程序活跃用户省份分布（经腾讯新闻转载）。</li>
+  <li>有道云笔记产品需求文档（引用艾瑞 2020 数据：35 岁及以下占 77.69%）——<b>二手来源</b>。</li>
+  <li>滴答清单产品体验报告（引用易观千帆 2024 数据：女性 57.15%、30 岁以下 69.45%）——<b>二手来源</b>。</li>
+</ol>
+
+<div class="foot">
+本文所有标注 <span class="tag t-ok">已核实</span> 的结论均附可检索来源；标注 <span class="tag t-inf">推断</span> 的为分析判断，无直接数据支撑；标注 <span class="tag t-unk">待确认</span> 的需登录小程序后台核实。外部报告存在时效性，有道云笔记数据为 2020 年，引用时应打折看待。
+</div>
+
+</body>
+</html>

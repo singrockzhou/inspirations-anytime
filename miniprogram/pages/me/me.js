@@ -165,6 +165,10 @@ Page({
     wx.navigateTo({ url: '/pages/tpl/list' })
   },
 
+  onAlbum() {
+    wx.navigateTo({ url: '/pages/album/album' })
+  },
+
   onGuide() {
     wx.navigateTo({ url: '/pages/guide/guide' })
   },

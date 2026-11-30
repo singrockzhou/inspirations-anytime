@@ -1,0 +1,6 @@
+{
+  "navigationBarTitleText": "成册导出",
+  "usingComponents": {
+    "dialog-view": "/components/dialog/dialog"
+  }
+}
