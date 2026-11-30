@@ -114,6 +114,24 @@ function wrapText(ctx, text, maxWidth) {
   return out
 }
 
+/**
+ * 单行塞进 maxW：超了就截断补省略号，绝不换行。
+ * 换行会改变元素高度，版面上所有下游坐标都得跟着动，得不偿失。
+ */
+function fitText(ctx, text, maxW) {
+  const s = String(text || '')
+  if (!s) return ''
+  if (ctx.measureText(s).width <= maxW) return s
+  let lo = 0
+  let hi = s.length
+  while (lo < hi) {
+    const mid = Math.ceil((lo + hi) / 2)
+    if (ctx.measureText(s.slice(0, mid) + '…').width <= maxW) lo = mid
+    else hi = mid - 1
+  }
+  return lo > 0 ? s.slice(0, lo) + '…' : ''
+}
+
 function bodyText(record) {
   const raw = (record.content || '').trim()
   // 独占一行的 #标签不画进正文：下面 tagRows 已经画了一排 #标签，同一句别出现两次。
@@ -455,7 +473,9 @@ function paint(ctx, record, layout, opts) {
 
   ctx.textAlign = 'right'
   ctx.fillStyle = C.muted
-  ctx.fillText(i18n.t('poster:slogan'), WIDTH - PAD, footY)
+  // 成册里右下角让给页码（04 / 28）。页码比 slogan 有用：目录里标了页号，
+  // 翻到这一页的人得能在页脚找到同一个号，否则那个号等于没标。
+  ctx.fillText(o.pageLabel || i18n.t('poster:slogan'), WIDTH - PAD, footY)
 
   // 贴纸最后画：它压在正文、照片、页脚之上，用户摆哪儿就是哪儿
   const placed = o.stickers
@@ -586,6 +606,7 @@ module.exports = {
   loadCode,
   drawCover,
   wrapText,
+  fitText,
   roundRect,
   fade
 }

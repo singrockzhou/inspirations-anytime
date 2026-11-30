@@ -17,6 +17,7 @@
  */
 const poster = require('./poster')
 const i18n = require('./i18n')
+const pdf = require('./pdf')
 
 const WIDTH = poster.WIDTH
 const PAD = poster.PAD
@@ -150,18 +151,32 @@ function buildPages(list, opts) {
   // 未买断只给一页目录：预览是让人看清"这册子长什么样"，
   // 不是把 50 条目录全送出去。否则免费版就成了"目录全给、正文锁住"
   const tocTotal = o.licensed ? tocTotalRaw : 1
+
+  // 页码口径：封面算第 1 页，目录紧随其后，第一条记录落在 tocTotalRaw + 2。
+  // 这里必须用 tocTotalRaw 而不是 tocTotal——免费版只导出一页目录，
+  // 但目录里的页面号指的是"买断后那本"，否则免费用户看到的号和记录页页脚对不上。
+  const recStart = tocTotalRaw + 2
+  const bookTotal = recStart + arr.length - 1
+  pages[0].no = 1
+  pages[0].book = bookTotal
+  rows.forEach(r => {
+    r.page = recStart + r.i - 1
+  })
+
   for (let p = 0; p < tocTotal; p++) {
     pages.push({
       kind: 'toc',
       n: arr.length,
       part: p + 1,
       parts: tocTotal,
+      no: 2 + p,
+      book: bookTotal,
       rows: rows.slice(p * TOC_PER_PAGE, (p + 1) * TOC_PER_PAGE)
     })
   }
 
   if (o.licensed) {
-    arr.forEach(r => pages.push({ kind: 'record', record: r }))
+    arr.forEach((r, i) => pages.push({ kind: 'record', record: r, no: recStart + i, book: bookTotal }))
     return pages
   }
 
@@ -169,20 +184,40 @@ function buildPages(list, opts) {
   // 计划原写"前 2 页"，落地多给一条：只给封面和目录的话，
   // 预览里一条正文都没有，看不出成册长什么样，反而没有说服力。
   const head = arr.slice(0, Math.max(0, FREE_PAGES - 2))
-  head.forEach(r => pages.push({ kind: 'record', record: r }))
+  head.forEach((r, i) => pages.push({ kind: 'record', record: r, no: recStart + i, book: bookTotal }))
   pages.push({
     kind: 'lock',
+    // 锁页不属于那本书，不编号（no 留 0）：给它一个 04 会让目录里的 04 指向两页
+    no: 0,
+    book: bookTotal,
     rest: arr.length - head.length,
     total: arr.length,
     // 锁页上要到三个数，且三个都必须是真数：
     // pageTotal 是买断后整本的页数（封面 + 目录 + 每条一页），
     // preview 是这一轮实际落到相册的图片数（含本页）——
     // 原来文案写"共 25 页"（其实是条数）和"先导出前 3 页"（实际 4 张），都对不上。
-    // 用 tocTotalRaw：买断后目录会展开成多页，免费版只有 1 页，拿免费的算会少整整一页
-    pageTotal: 1 + tocTotalRaw + arr.length,
+    pageTotal: bookTotal,
     preview: pages.length + 1
   })
   return pages
+}
+
+/**
+ * 页脚页码文案：数字按"总位数"补零。
+ * 28 页时是 04 / 28，108 页时是 004 / 108——不补的话 9 和 10 差一位，右对齐会跳。
+ * @param {{no:number, book:number}} page
+ * @returns {string} 没有页码的页（封面、锁页）返回空串
+ */
+function pageLabel(page) {
+  if (!page || !page.no) return ''
+  const digits = String(page.book || page.no).length
+  // 不用 padStart：ES2017 内置方法，开发者工具只转语法不补内置对象
+  const pad = n => {
+    let s = String(n)
+    while (s.length < digits) s = '0' + s
+    return s
+  }
+  return pad(page.no) + ' / ' + pad(page.book || page.no)
 }
 
 function tocHeight(rows) {
@@ -278,6 +313,15 @@ function paintCover(ctx, page, opts) {
   }
 }
 
+/**
+ * 目录每行的列位：日期 / 标题 / 页码。
+ *
+ * 原来最左边还有一列 `01…25`，那是"第几条"，照它翻不到任何东西。
+ * 加了页码之后两列数字并排（01 配 04），反而让人分不清哪个是页码，所以整列去掉。
+ */
+const TOC_COL_TEXT = 110
+const TOC_COL_PAGE = 62
+
 function paintToc(ctx, page, opts) {
   const o = opts || {}
   const C = o.palette || poster.COLOR
@@ -292,11 +336,16 @@ function paintToc(ctx, page, opts) {
   textLeft(ctx, title, PAD, 110, '42px sans-serif', C.ink)
   textRight(ctx, i18n.t('album:toc_count', { n: page.n || rows.length }), WIDTH - PAD, 118, '26px sans-serif', C.ink2)
 
+  /** 标题栏可用宽度：右边必须给页码让出位置，否则长标题会压到页码上 */
+  const titleMax = WIDTH - PAD - TOC_COL_PAGE - (PAD + TOC_COL_TEXT)
+
   let y = TOC_HEAD
   rows.forEach(row => {
-    textLeft(ctx, pad2(row.i), PAD, y, '26px sans-serif', C.accent)
-    textLeft(ctx, row.date, PAD + 78, y, '26px sans-serif', C.ink2)
-    textLeft(ctx, row.text, PAD + 200, y, '26px sans-serif', C.ink)
+    textLeft(ctx, row.date, PAD, y, '26px sans-serif', C.ink2)
+    // 先按栏宽量再画：truncate 是按"字数"截的，中英混排的实际宽度只能量
+    ctx.font = '26px sans-serif'
+    textLeft(ctx, poster.fitText(ctx, row.text, titleMax), PAD + TOC_COL_TEXT, y, '26px sans-serif', C.ink)
+    if (row.page) textRight(ctx, pad2(row.page), WIDTH - PAD, y, '26px sans-serif', C.muted)
     y += TOC_ROW
     // 行之间细线：40 行挤在一起时，没有分隔线会串行
     ctx.strokeStyle = C.soft
@@ -439,7 +488,9 @@ function renderPage(view, page, opts) {
           brandImage: brandImage,
           codeImage: null,
           palette: o.palette,
-          sign: o.sign
+          sign: o.sign,
+          // 页脚右下角给页码，slogan 让位：目录里标了页号，页脚得能对上
+          pageLabel: pageLabel(page)
         })
         return { height: H, dpr: dpr }
       })
@@ -539,6 +590,58 @@ function exportAll(view, pages, opts) {
   return step()
 }
 
+/**
+ * 导出成一个 PDF：先逐页出 JPG，再把这些 JPG 原样拼进一个 PDF。
+ *
+ * 不重新编码（PDF 的 /DCTDecode 直接吃 JPEG 字节），所以画质与"存相册"那条路径
+ * 完全一致——同一页在相册里和 PDF 里是同一张图，不存在"PDF 更糊"。
+ * 顺带一个好处：页面尺寸从 JPG 的 SOF 段读，不需要把每页的高度另外传下来。
+ *
+ * @param {{canvas:object, ctx:object}} view
+ * @param {Array} pages
+ * @param {object} opts 同 exportAll，另加 pageWidth
+ * @returns {Promise<{path:string, pageCount:number, failed:number, stopped:boolean}>}
+ */
+function exportPdf(view, pages, opts) {
+  const o = opts || {}
+  const files = []
+
+  const inner = {}
+  Object.keys(o).forEach(k => {
+    inner[k] = o[k]
+  })
+  inner.save = path => {
+    files.push(path)
+  }
+
+  return exportAll(view, pages, inner).then(res => {
+    if (res.stopped && !files.length) {
+      return { path: '', pageCount: 0, failed: res.failed, stopped: true }
+    }
+
+    const items = []
+    files.forEach(p => {
+      const data = pdf.readBytes(p)
+      if (!data) return
+      items.push({ data: data })
+    })
+
+    const built = pdf.build(items, { pageWidth: o.pageWidth })
+    if (!built) throw new Error('pdf: no usable page')
+
+    const base = (typeof wx !== 'undefined' && wx.env && wx.env.USER_DATA_PATH) || ''
+    const path = base + '/' + i18n.t('album:pdf_name', { d: pdf.stamp(o.now) }) + '.pdf'
+    wx.getFileSystemManager().writeFileSync(path, built.bytes.buffer)
+
+    return {
+      path: path,
+      pageCount: built.pageCount,
+      failed: res.failed,
+      stopped: res.stopped
+    }
+  })
+}
+
 module.exports = {
   MAX_RECORDS,
   FREE_PAGES,
@@ -553,6 +656,9 @@ module.exports = {
   summarize,
   spanText,
   buildPages,
+  pageLabel,
+  TOC_COL_TEXT,
+  TOC_COL_PAGE,
   pageHeight,
   tocHeight,
   lockLayout,
@@ -560,5 +666,6 @@ module.exports = {
   paintToc,
   paintLock,
   renderPage,
-  exportAll
+  exportAll,
+  exportPdf
 }

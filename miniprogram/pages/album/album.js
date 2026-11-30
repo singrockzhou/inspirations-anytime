@@ -115,6 +115,15 @@ Page({
   },
 
   onStart() {
+    this.run('images')
+  },
+
+  /** 存成 PDF：和"存相册"共用同一条渲染流水线，只是最后一步从落相册改成拼文件 */
+  onPdf() {
+    this.run('pdf')
+  },
+
+  run(kind) {
     if (this.data.running) return
     if (!this.data.n) {
       this.setData({ note: i18n.t('album:empty') })
@@ -128,32 +137,51 @@ Page({
     const pages = album.buildPages(picked.list, { licensed: this.data.licensed })
     const total = pages.length
 
+    const opts = {
+      baseDpr: this.baseDpr,
+      // 画布 CSS 高必须等于当前页高，否则 canvasToTempFilePath 只截到顶上那块。
+      // setData 是异步的，这里用回调把它包成 Promise，绘制会等布局落地
+      prepare: h => new Promise(resolve => this.setData({ cvH: Math.round(h) }, resolve)),
+      codeImage: this.codeImage,
+      now: Date.now(),
+      // 成册跟着成图页选的那套配色与署名走：同一份记录，两个出口不该有两个颜色
+      palette: palette.get(palette.saved()),
+      sign: deco.getSign(),
+      shouldStop: () => this.stopped,
+      onProgress: p => {
+        if (this.stopped && p.phase === 'start') return
+        if (p.phase === 'start') {
+          this.setData({ progress: i18n.t('album:progress', { i: p.index + 1, n: total }) })
+        } else {
+          const pct = total ? Math.round((p.done / total) * 100) : 100
+          this.setData({ pct: pct })
+        }
+      }
+    }
+
     this.ensureView()
-      .then(view =>
-        album.exportAll(view, pages, {
-          baseDpr: this.baseDpr,
-          // 画布 CSS 高必须等于当前页高，否则 canvasToTempFilePath 只截到顶上那块。
-          // setData 是异步的，这里用回调把它包成 Promise，绘制会等布局落地
-          prepare: h => new Promise(resolve => this.setData({ cvH: Math.round(h) }, resolve)),
-          codeImage: this.codeImage,
-          now: Date.now(),
-          // 成册跟着成图页选的那套配色与署名走：同一份记录，两个出口不该有两个颜色
-          palette: palette.get(palette.saved()),
-          sign: deco.getSign(),
-          shouldStop: () => this.stopped,
-          onProgress: p => {
-            if (this.stopped && p.phase === 'start') return
-            if (p.phase === 'start') {
-              this.setData({ progress: i18n.t('album:progress', { i: p.index + 1, n: total }) })
-            } else {
-              const pct = total ? Math.round((p.done / total) * 100) : 100
-              this.setData({ pct: pct })
-            }
-          },
-          save: path => this.saveToAlbum(path)
-        })
-      )
+      .then(view => {
+        if (kind !== 'pdf') {
+          return album.exportAll(
+            view,
+            pages,
+            Object.assign({}, opts, { save: path => this.saveToAlbum(path) })
+          )
+        }
+        const t = this.data.t
+        this.setData({ progress: t.pdf_busy })
+        return album.exportPdf(view, pages, opts)
+      })
       .then(res => {
+        if (kind === 'pdf') {
+          if (!res.path) {
+            this.setData({ running: false, progress: '', note: i18n.t('album:done_part', { n: 0 }) })
+            return
+          }
+          this.setData({ running: false, progress: '', pct: 100, note: i18n.t('album:pdf_done', { n: res.pageCount }) })
+          this.openPdf(res.path)
+          return
+        }
         let note
         if (res.stopped) note = i18n.t('album:done_part', { n: res.done })
         else if (res.failed) note = i18n.t('album:done_fail', { n: res.done, f: res.failed })
@@ -162,8 +190,22 @@ Page({
       })
       .catch(err => {
         console.warn('[album] 导出中止', err)
-        this.setData({ running: false, progress: '', note: i18n.t('album:fail') })
+        const key = kind === 'pdf' ? 'album:pdf_fail' : 'album:fail'
+        this.setData({ running: false, progress: '', note: i18n.t(key) })
       })
+  },
+
+  /** 用系统的文档预览打开：右上角菜单里能直接转发，不用再做一个"分享"按钮 */
+  openPdf(path) {
+    wx.openDocument({
+      filePath: path,
+      fileType: 'pdf',
+      showMenu: true,
+      fail: err => {
+        console.warn('[album] 打不开 PDF', err)
+        this.setData({ note: i18n.t('album:pdf_open_fail') })
+      }
+    })
   },
 
   onStop() {

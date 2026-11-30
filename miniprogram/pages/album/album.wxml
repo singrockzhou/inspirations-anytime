@@ -39,6 +39,7 @@
 
   <view class="ops">
     <view class="op main {{n ? '' : 'off'}}" bindtap="onStart">{{running ? t.busy : t.start}}</view>
+    <view class="op {{n && !running ? '' : 'off'}}" bindtap="onPdf">{{t.pdf}}</view>
     <view class="op" wx:if="{{running}}" bindtap="onStop">{{t.stop}}</view>
   </view>
 

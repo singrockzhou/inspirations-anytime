@@ -27,14 +27,36 @@ const read = p => fs.readFileSync(path.join(B, p), 'utf8')
 
 /* ---------------- 假微信 / 假画布 ---------------- */
 const exported = []
+/** 假文件系统：路径 → 字节。exportPdf 要读回临时 jpg、写出 pdf */
+const FILES = {}
 global.wx = {
   getAppBaseInfo: () => ({ language: 'zh_CN' }),
   getStorageSync: () => '',
   setStorageSync: () => {},
+  env: { USER_DATA_PATH: 'wxfile://usr' },
+  getFileSystemManager: () => ({
+    readFileSync: p => FILES[p] || null,
+    writeFileSync: (p, data) => {
+      FILES[p] = data instanceof Uint8Array ? data : new Uint8Array(data)
+    }
+  }),
   canvasToTempFilePath: opt => {
     exported.push({ w: opt.destWidth, h: opt.destHeight, type: opt.fileType })
-    opt.success({ tempFilePath: '/tmp/p' + exported.length + '.jpg' })
+    const file = '/tmp/p' + exported.length + '.jpg'
+    // 存一份带 SOF 段头的假 jpg，尺寸用导出时的真实像素，pdf 那边要靠它定页面大小
+    FILES[file] = fakeJpg(opt.destWidth, opt.destHeight)
+    opt.success({ tempFilePath: file })
   }
+}
+
+/** 只带 SOF 段头的 jpg：够 parseJpeg 读尺寸，不需要真能解码 */
+function fakeJpg(w, h, comps) {
+  const n = comps || 3
+  const sofLen = 8 + n * 3
+  const head = [0xff, 0xd8, 0xff, 0xc0, sofLen >> 8, sofLen & 0xff, 8, (h >> 8) & 0xff, h & 0xff, (w >> 8) & 0xff, w & 0xff, n]
+  const body = []
+  for (let i = 0; i < n; i++) body.push(1, 0x11, 0)
+  return Uint8Array.from(head.concat(body, [0xff, 0xd9]))
 }
 
 function mockCtx() {
@@ -202,6 +224,64 @@ ok('照片记录但一张都没读出来，也不说成 1 张', er[1].text === i
 ok('真有 2 张就写 2 张', er[2].text === i18n.t('poster:photo_note', { n: 2 }), er[2].text)
 ok('语音记录标「语音」', er[3].text === i18n.t('album:toc_voice'), er[3].text)
 
+console.log('\n4c) 页码：目录里的号必须能翻到同一张')
+// 之前目录那列 01…25 是"第几条"，不带任何路径；页脚也没有页码。
+// 现在：封面 1、目录紧随其后、第一条记录落在 目录页数+2，页脚写 "04 / 28"。
+{
+  const label = album.buildPages(list25, { licensed: true })
+  const recs = label.filter(p => p.kind === 'record')
+  ok('第一条记录的页码 = 目录页数 + 2（25 条时目录 2 页）', recs[0].no === 4, recs[0].no)
+  ok('记录页页码连续', recs.every((p, i) => p.no === 4 + i), recs.slice(0, 3).map(p => p.no))
+  ok('末页页码 = 整本页数', recs[recs.length - 1].no === label.length, {
+    末页: recs[recs.length - 1].no,
+    总页数: label.length
+  })
+  ok('页脚文案是 "04 / 28"', album.pageLabel(recs[0]) === '04 / 28', album.pageLabel(recs[0]))
+  ok('封面不写页码（没有 no 就返回空串）', album.pageLabel({ kind: 'cover', no: 0 }) === '')
+
+  // 100 页以上要按总位数补零，否则 9 和 10 差一位，右对齐会跳
+  const big = album.pageLabel({ no: 9, book: 105 })
+  ok('三位数总页数时补零到同宽', big === '009 / 105', big)
+
+  // 目录里的号必须和记录页的号一一对应
+  const toc = label.filter(p => p.kind === 'toc')[0]
+  ok('目录第 1 行的页码 = 第 1 张记录页的页码', toc.rows[0].page === recs[0].no, {
+    目录: toc.rows[0].page,
+    记录页: recs[0].no
+  })
+  ok('目录页码逐行递增', toc.rows.every((r, i) => r.page === recs[i].no), toc.rows.slice(0, 3).map(r => r.page))
+
+  // 免费预览：只导出 1 页目录 + 1 条，但页面号仍指"买断后那本"
+  const freeL = album.buildPages(list25, { licensed: false })
+  const freeRec = freeL.filter(p => p.kind === 'record')
+  ok('免费预览的记录页也用真实页码（第 4 页，不是第 3 页）', freeRec[0].no === 4, freeRec[0].no)
+  ok('锁页不编号（no=0）', freeL[freeL.length - 1].no === 0, freeL[freeL.length - 1].no)
+  ok('免费预览里目录与记录页的号仍然对得上',
+    freeL.filter(p => p.kind === 'toc')[0].rows[0].page === freeRec[0].no)
+}
+
+console.log('\n4d) 页码与标题在版面上不打架')
+{
+  // 标题列必须给页码让位：以前标题从 PAD+200 起排到右边距，几乎顶到 690
+  const tc = mockCtx()
+  album.paintToc(tc.ctx, paid25.filter(p => p.kind === 'toc')[0], {})
+  const titleLeft = 60 + album.TOC_COL_TEXT
+  const pageColLeft = 750 - 60 - album.TOC_COL_PAGE
+  const titles = tc.log.texts.filter(t => t.x === titleLeft)
+  ok('每行都画了标题', titles.length === 20, titles.length)
+  ok('最左列是日期（序号列已去掉，免得和页码混淆）',
+    tc.log.texts.filter(t => t.x === 60 && t.y >= 200).every(t => /^\d\d\.\d\d$/.test(t.s)),
+    tc.log.texts.filter(t => t.x === 60 && t.y >= 200).slice(0, 3).map(t => t.s))
+  ok('标题不越过页码列',
+    titles.every(t => titleLeft + t.s.length * 20 <= pageColLeft),
+    titles.filter(t => titleLeft + t.s.length * 20 > pageColLeft).slice(0, 2).map(t => t.s))
+  // y 必须过滤：目录标题右上角那行「25 条」也右对齐在 690
+  const nums = tc.log.texts.filter(t => t.x === 690 && t.y >= 200)
+  ok('每行都画了页码', nums.length === 20, nums.length)
+  ok('页码是纯数字', nums.every(t => /^\d+$/.test(t.s)), nums.slice(0, 3).map(t => t.s))
+  ok('页码在标题右侧（同一行）', nums[0].y === titles[0].y, { 码: nums[0].y, 题: titles[0].y })
+}
+
 console.log('\n5) 页高')
 ok('封面高固定', album.pageHeight({ kind: 'cover' }) === album.COVER_H)
 // 锁页原来写死 900 高：中文正文右边缘到 719.6（栏宽只到 690，溢出 30px），
@@ -238,7 +318,10 @@ ok('封面码整个落在分隔线上方（原来压在 y=810 上被截断）',
 
 const cv3 = mockCtx()
 album.paintToc(cv3.ctx, { kind: 'toc', n: 3, rows: paid[1].rows }, {})
-ok('目录页画了 3 行（序号 + 摘要）', cv3.log.texts.filter(x => /^0[1-3]$/.test(x.s)).length === 3)
+// 序号列在 PAD 处；页码列也在最右边，两者都是数字，必须按横坐标分开数
+ok('目录页画了 3 行日期（序号列已去掉）',
+  cv3.log.texts.filter(x => x.x === 60 && x.y >= 200 && /^\d\d\.\d\d$/.test(x.s)).length === 3,
+  cv3.log.texts.filter(x => x.x === 60 && x.y >= 200).map(x => x.s))
 ok('目录页有标题', cv3.log.texts.some(x => x.s === i18n.t('album:toc_title')))
 
 const cv4 = mockCtx()
@@ -338,6 +421,62 @@ async function run() {
     save: () => Promise.resolve()
   })
   ok('每页都有 start 与 done 两次进度回调', starts === 5 && dones === 5, [starts, dones])
+
+  console.log('\n8) exportPdf：先逐页出 jpg，再拼成一个能打开的文件')
+  const fe = fakeView()
+  exported.length = 0
+  const rp = await album.exportPdf(fe.view, pages5, { baseDpr: 2 })
+  ok('返回一个 .pdf 路径', /\.pdf$/.test(rp.path), rp.path)
+  ok('页数 = 页面数', rp.pageCount === pages5.length, rp)
+  ok('文件真的写出来了', !!FILES[rp.path], Object.keys(FILES).length)
+  const bytes = FILES[rp.path]
+  const text = Array.from(bytes.subarray(0, 8)).map(c => String.fromCharCode(c)).join('')
+  ok('以 %PDF- 开头', text === '%PDF-1.4', text)
+
+  const tail = Array.from(bytes.subarray(bytes.length - 8)).map(c => String.fromCharCode(c)).join('')
+  ok('以 %%EOF 结尾', /%%EOF\s*$/.test(tail), tail)
+
+  /** 按 startxref 回读 xref，逐条校验偏移 */
+  const ascii = (b, from, to) => {
+    let out = ''
+    for (let i = from; i < to && i < b.length; i++) out += String.fromCharCode(b[i])
+    return out
+  }
+  const all = ascii(bytes, 0, bytes.length)
+  const sx = all.lastIndexOf('startxref')
+  const xrefAt = parseInt(all.slice(sx + 9).trim(), 10)
+  ok('startxref 指向 xref 段', ascii(bytes, xrefAt, xrefAt + 4) === 'xref')
+  const table = all.slice(xrefAt)
+  const rows = []
+  const re = /(\d{10}) \d{5} ([fn]) /g
+  let m
+  while ((m = re.exec(table))) rows.push({ at: parseInt(m[1], 10), t: m[2] })
+  ok('xref 条目数 = 对象数 + 1', rows.length === 1 + 2 + pages5.length * 3, rows.length)
+  const wrong = []
+  for (let i = 1; i < rows.length; i++) {
+    if (ascii(bytes, rows[i].at, rows[i].at + 12).indexOf(i + ' 0 obj') !== 0) {
+      wrong.push({ n: i, head: ascii(bytes, rows[i].at, rows[i].at + 12) })
+    }
+  }
+  ok('每个偏移都真的指向 "N 0 obj"（错一个字节文件就打不开）', wrong.length === 0, wrong)
+  ok('trailer 的 /Size 与 xref 一致', new RegExp('/Size ' + rows.length + ' ').test(all), rows.length)
+
+  // 页面尺寸来自每页 jpg 的真实像素：记录页会比封面高
+  const boxes = all.match(/\/MediaBox \[ 0 0 [\d.]+ [\d.]+ \]/g) || []
+  ok('每页都有 MediaBox', boxes.length === pages5.length, boxes.length)
+  // [ 0 0 W H ] → split 后 index 4 是宽、5 是高
+  const heights = boxes.map(b => parseFloat(b.split(' ')[5]))
+  ok('页面高度不全都一样（跟着图的比例走，不是硬塞 A4）', new Set(heights).size > 1, heights)
+  ok('封面页高 = 595.28 × 1000/750',
+    Math.abs(heights[0] - (595.28 * album.COVER_H) / 750) < 0.02, heights[0])
+
+  // 中途停下：一页都没出就不写文件，返回空路径
+  const fs2 = fakeView()
+  const rz = await album.exportPdf(fs2.view, pages5, {
+    baseDpr: 2,
+    shouldStop: () => true
+  })
+  ok('一页没成就返回空路径，不生成半个 PDF', rz.path === '' && rz.pageCount === 0 && rz.stopped === true, rz)
 }
 
 run().then(() => {

@@ -101,20 +101,9 @@ function dateText(ts) {
  * 单行省略。标题限 20 字是够放的，但字号与中英混排的实际宽度只能量：
  * 一个 "W" 顶两个汉字宽，不量就会顶到码上。宁可末尾出省略号，也不换行——
  * 一换行页脚高度就变，整张图的版式跟着动。
+ * 实现放在 poster 里（成册目录也要用同一份），这里只保留旧的导出名。
  */
-function fitText(ctx, text, maxW) {
-  const s = String(text || '')
-  if (!s) return ''
-  if (ctx.measureText(s).width <= maxW) return s
-  let lo = 0
-  let hi = s.length
-  while (lo < hi) {
-    const mid = Math.ceil((lo + hi) / 2)
-    if (ctx.measureText(s.slice(0, mid) + '…').width <= maxW) lo = mid
-    else hi = mid - 1
-  }
-  return lo > 0 ? s.slice(0, lo) + '…' : ''
-}
+const fitText = poster.fitText
 
 /**
  * 画一整张拼贴
