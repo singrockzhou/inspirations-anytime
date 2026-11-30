@@ -50,7 +50,7 @@ function mockCtx() {
     fillText: (s, x, y) => log.texts.push({ s: String(s), x: x, y: y }),
     fillRect: () => {},
     strokeRect: () => {},
-    drawImage: () => log.images.push(1),
+    drawImage: (img, x, y, w, h) => log.images.push({ x: x, y: y, w: w, h: h }),
     beginPath: () => {},
     closePath: () => {},
     moveTo: () => {},
@@ -155,6 +155,20 @@ ok('未买断：封面 + 目录 + 1 条 + 锁页', free.length === 4, free.lengt
 ok('未买断：最后一页是锁页', free[free.length - 1].kind === 'lock')
 ok('锁页写明剩余页数', free[free.length - 1].rest === 2, free[free.length - 1].rest)
 ok('锁页写明总页数', free[free.length - 1].total === 3)
+// 锁页上有三个数字，原来两个是错的：说"共 25 页"（实际 28）、"先导出前 3 页"（实际 4 张）
+ok('锁页的整本页数 = 买断后的实际页数',
+  free[3].pageTotal === album.buildPages(list3, { licensed: true }).length,
+  { 锁页: free[3].pageTotal, 实际: album.buildPages(list3, { licensed: true }).length })
+ok('锁页的预览张数 = 这一轮真正落相册的张数', free[3].preview === free.length, { 锁页: free[3].preview, 实际: free.length })
+// 目录跨页时最容易算错：免费版只有 1 页目录，买断后是 2 页，拿免费的去算会少一页
+const list25 = ALL.slice(0, 25)
+const free25 = album.buildPages(list25, { licensed: false })
+const paid25 = album.buildPages(list25, { licensed: true })
+ok('25 条（目录跨页）时整本页数仍对得上',
+  free25[free25.length - 1].pageTotal === paid25.length,
+  { 锁页: free25[free25.length - 1].pageTotal, 实际: paid25.length })
+ok('25 条时目录确实占 2 页（不成立说明上一条核对没意义）',
+  paid25.filter(p => p.kind === 'toc').length === 2)
 ok('免费页数常量是 3', album.FREE_PAGES === 3)
 ok('空列表不生成任何页', album.buildPages([], { licensed: true }).length === 0)
 
@@ -174,9 +188,34 @@ ok('未买断 + 50 条：仍是 4 页（封面/1 页目录/1 条/锁页）', fre
 ok('未买断只给一页目录', freeBig.filter(p => p.kind === 'toc').length === 1)
 ok('未买断目录只列 20 行', freeBig.filter(p => p.kind === 'toc')[0].rows.length === 20)
 
+console.log('\n4b) 目录里「没正文」的标注')
+// 原来写 (mediaPaths||[]).length || 1：一张照片都没有的记录被标成「（1 张照片）」
+const empties = [
+  { id: 'e1', type: 'text', content: '', createdAt: NOW, tags: [] },
+  { id: 'e2', type: 'photo', content: '', createdAt: NOW, tags: [], mediaPaths: [] },
+  { id: 'e3', type: 'photo', content: '', createdAt: NOW, tags: [], mediaPaths: ['/a.jpg', '/b.jpg'] },
+  { id: 'e4', type: 'voice', content: '', createdAt: NOW, tags: [], mediaPaths: ['/v.mp3'] }
+]
+const er = album.buildPages(empties, { licensed: true }).filter(p => p.kind === 'toc')[0].rows
+ok('空文字记录标「无正文」，不是「1 张照片」', er[0].text === i18n.t('album:toc_empty'), er[0].text)
+ok('照片记录但一张都没读出来，也不说成 1 张', er[1].text === i18n.t('album:toc_empty'), er[1].text)
+ok('真有 2 张就写 2 张', er[2].text === i18n.t('poster:photo_note', { n: 2 }), er[2].text)
+ok('语音记录标「语音」', er[3].text === i18n.t('album:toc_voice'), er[3].text)
+
 console.log('\n5) 页高')
 ok('封面高固定', album.pageHeight({ kind: 'cover' }) === album.COVER_H)
-ok('锁页高固定', album.pageHeight({ kind: 'lock' }) === album.LOCK_H)
+// 锁页原来写死 900 高：中文正文右边缘到 719.6（栏宽只到 690，溢出 30px），
+// 英文溢出 435px，提示行还和日期叠在一起。现在改成先折行再算高。
+const lkCtx = mockCtx()
+const lkZh = album.lockLayout(lkCtx.ctx, { kind: 'lock', rest: 47, total: 50 })
+ok('锁页高度交给 lockLayout 量（页高不再写死）', album.pageHeight({ kind: 'lock' }) === 0)
+ok('锁页正文按栏宽折行', lkZh.body.length >= 1, lkZh.body.length)
+ok('锁页每行都不超过栏宽',
+  lkZh.body.every(l => lkCtx.ctx.measureText(l).width <= 750 - 60 * 2), lkZh.body)
+ok('锁页提示也折行', Array.isArray(lkZh.hint) && lkZh.hint.length >= 1)
+ok('锁页高度不低于下限', lkZh.H >= album.LOCK_MIN_H, lkZh.H)
+ok('锁页内容底边留在页内',
+  lkZh.footTop + lkZh.hint.length * lkZh.HINT_LINE <= lkZh.H, lkZh.H)
 ok('目录随行数增高', album.tocHeight(new Array(30).fill({})) > album.tocHeight(new Array(3).fill({})))
 ok('目录最少 620 高', album.tocHeight([]) === 620)
 ok('记录页高度交给 measure（这里返回 0）', album.pageHeight({ kind: 'record' }) === 0)
@@ -193,6 +232,9 @@ ok('没有码就不画码', cv.log.images.length === 0)
 const cv2 = mockCtx()
 album.paintCover(cv2.ctx, { kind: 'cover', meta: album.summarize(list3) }, { now: NOW, codeImage: {} })
 ok('有码就画一次', cv2.log.images.length === 1, cv2.log.images.length)
+const codeRect = cv2.log.images[0]
+ok('封面码整个落在分隔线上方（原来压在 y=810 上被截断）',
+  codeRect.y + codeRect.h <= album.COVER_H - 190, codeRect)
 
 const cv3 = mockCtx()
 album.paintToc(cv3.ctx, { kind: 'toc', n: 3, rows: paid[1].rows }, {})
@@ -211,6 +253,27 @@ function fakeView() {
 }
 
 async function run() {
+  console.log('\n6b) 画布 CSS 尺寸：导出前必须先调成当前页高')
+  // canvasToTempFilePath 的 width/height 按画布的 CSS 尺寸取（官方文档：width 默认
+  // 「canvas 宽度 - x」，destWidth 默认「width × 屏幕像素密度」）。CSS 写死 400px
+  // 而页高 2044px 时，导出只能拿到顶上 400px。做成图页一直是跟随的，成册页漏了。
+  const albumWxml = read('pages/album/album.wxml')
+  ok('画布 CSS 高跟着 cvH 走（不再写死 400px）', /height: \{\{cvH\}\}px/.test(albumWxml),
+    (albumWxml.match(/style="[^"]*"/) || [])[0])
+  const albumPage = read('pages/album/album.js')
+  ok('导出时把 cvH 设成当前页高',
+    /prepare: h => new Promise\(resolve => this\.setData\(\{ cvH: Math\.round\(h\) \}, resolve\)\)/.test(albumPage))
+
+  const drawOrder = []
+  const mc = mockCtx()
+  mc.ctx.fillText = (s, x, y) => { drawOrder.push('paint'); mc.log.texts.push({ s: String(s), x: x, y: y }) }
+  const cvA = { width: 0, height: 0 }
+  await album.renderPage({ canvas: cvA, ctx: mc.ctx }, { kind: 'cover', meta: album.summarize(list3) }, {
+    prepare: h => { drawOrder.push('prepare:' + h); return Promise.resolve() }
+  })
+  ok('先 prepare（改 CSS）再绘制', drawOrder.length > 1 && drawOrder[0].indexOf('prepare:') === 0, drawOrder.slice(0, 3))
+  ok('prepare 拿到的高度就是这一页的高度', drawOrder[0] === 'prepare:' + album.COVER_H, drawOrder[0])
+
   console.log('\n7) exportAll：串行、释放、可停、失败不连坐')
   const pages5 = album.buildPages(list3, { licensed: true })
 

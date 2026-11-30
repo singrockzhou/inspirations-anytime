@@ -46,7 +46,14 @@
   <view class="preview" wx:if="{{!licensed}}">{{t.preview_note}}</view>
 
   <!-- 离屏画布：只用来画和导出，不参与布局 -->
-  <canvas type="2d" id="album" class="cv" style="width: 750px; height: 400px"></canvas>
+  <!--
+    离屏画布：只用来画和导出，不参与布局。
+    CSS 高必须跟着当前页走，不能写死：canvasToTempFilePath 的 width/height
+    是按画布的 CSS 尺寸取的（官方文档：width 默认「canvas 宽度 - x」，
+    destWidth 默认「width × 屏幕像素密度」）。CSS 写死 400px 而页高 2044px 时，
+    导出只会拿到顶上 400px 那一块，再被拉成整张图。
+  -->
+  <canvas type="2d" id="album" class="cv" style="width: 750px; height: {{cvH}}px"></canvas>
 </view>
 
 <!-- 统一对话框：页面内只挂一个，命令式调用见 utils/dialog.js -->

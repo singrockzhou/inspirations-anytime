@@ -773,9 +773,11 @@ const ZH_DICT = {
   'album:toc_title': '目录',
   'album:toc_part': '目录 {a}/{b}',
   'album:toc_count': '{n} 条',
+  'album:toc_empty': '（无正文）',
+  'album:toc_voice': '（语音）',
   'album:lock_title': '还有 {n} 页',
   'album:lock_text': '这一本共 {n} 页。买断后可导出全部，含封面与目录。',
-  'album:lock_hint': '这次先导出前 3 页，看看样子',
+  'album:lock_hint': '这次先导出前 {n} 页，看看样子',
 
   /* —— 创作：配色 / 署名 / 贴纸 —— */
   'create:tools': '创作',
@@ -1450,9 +1452,11 @@ const EN_DICT = {
   'album:toc_title': 'Contents',
   'album:toc_part': 'Contents {a}/{b}',
   'album:toc_count': '{n} entries',
+  'album:toc_empty': '(no text)',
+  'album:toc_voice': '(voice)',
   'album:lock_title': '{n} more pages',
   'album:lock_text': 'This book has {n} pages. Unlock to export all of them, cover and contents included.',
-  'album:lock_hint': 'The first 3 pages are exported as a preview',
+  'album:lock_hint': 'The first {n} pages are exported as a preview',
 
   /* —— create: palette / signature / stickers —— */
   'create:tools': 'Decorate',

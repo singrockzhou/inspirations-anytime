@@ -21,6 +21,8 @@ Page({
     countText: '',
     cappedText: '',
     licensed: false,
+    // 离屏画布的 CSS 高度：每一页都不一样，导出前由 prepare 改成当前页的高度
+    cvH: 1000,
     running: false,
     idle: true,
     pct: 0,
@@ -130,6 +132,9 @@ Page({
       .then(view =>
         album.exportAll(view, pages, {
           baseDpr: this.baseDpr,
+          // 画布 CSS 高必须等于当前页高，否则 canvasToTempFilePath 只截到顶上那块。
+          // setData 是异步的，这里用回调把它包成 Promise，绘制会等布局落地
+          prepare: h => new Promise(resolve => this.setData({ cvH: Math.round(h) }, resolve)),
           codeImage: this.codeImage,
           now: Date.now(),
           // 成册跟着成图页选的那套配色与署名走：同一份记录，两个出口不该有两个颜色

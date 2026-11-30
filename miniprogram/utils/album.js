@@ -29,7 +29,8 @@ const FREE_PAGES = 3
 const DPR_CAP = 2
 
 const COVER_H = 1000
-const LOCK_H = 900
+/** 锁页高度不再写死：正文按栏宽折行后行数不定，高度必须跟着量（见 lockLayout） */
+const LOCK_MIN_H = 620
 const TOC_ROW = 64
 const TOC_HEAD = 200
 const TOC_TAIL = 120
@@ -113,6 +114,17 @@ function spanText(meta) {
 }
 
 /**
+ * 目录里"没有正文"的那一行的说明。
+ * 照片记录写真实张数；文字/语音记录写了 0 张照片就是事实错误。
+ */
+function emptyLabel(record) {
+  const n = ((record && record.mediaPaths) || []).length || (record && record.mediaPath ? 1 : 0)
+  if (record && record.type === 'photo' && n) return i18n.t('poster:photo_note', { n: n })
+  if (record && record.type === 'voice') return i18n.t('album:toc_voice')
+  return i18n.t('album:toc_empty')
+}
+
+/**
  * 分页：封面 → 目录 → 每条一页 →（未买断时）锁页
  * @param {Array} list pick 出来的记录
  * @param {{licensed?:boolean}} opts
@@ -131,7 +143,8 @@ function buildPages(list, opts) {
   const rows = arr.map((r, i) => ({
     i: i + 1,
     date: dateShort(r.createdAt),
-    text: truncate(r.content, 16) || i18n.t('poster:photo_note', { n: (r.mediaPaths || []).length || 1 })
+    // 没有正文时按真实张数写；原来写 `|| 1`，把"一张都没有"也说成「（1 张照片）」
+    text: truncate(r.content, 16) || emptyLabel(r)
   }))
   const tocTotalRaw = Math.max(1, Math.ceil(rows.length / TOC_PER_PAGE))
   // 未买断只给一页目录：预览是让人看清"这册子长什么样"，
@@ -157,7 +170,18 @@ function buildPages(list, opts) {
   // 预览里一条正文都没有，看不出成册长什么样，反而没有说服力。
   const head = arr.slice(0, Math.max(0, FREE_PAGES - 2))
   head.forEach(r => pages.push({ kind: 'record', record: r }))
-  pages.push({ kind: 'lock', rest: arr.length - head.length, total: arr.length })
+  pages.push({
+    kind: 'lock',
+    rest: arr.length - head.length,
+    total: arr.length,
+    // 锁页上要到三个数，且三个都必须是真数：
+    // pageTotal 是买断后整本的页数（封面 + 目录 + 每条一页），
+    // preview 是这一轮实际落到相册的图片数（含本页）——
+    // 原来文案写"共 25 页"（其实是条数）和"先导出前 3 页"（实际 4 张），都对不上。
+    // 用 tocTotalRaw：买断后目录会展开成多页，免费版只有 1 页，拿免费的算会少整整一页
+    pageTotal: 1 + tocTotalRaw + arr.length,
+    preview: pages.length + 1
+  })
   return pages
 }
 
@@ -166,12 +190,11 @@ function tocHeight(rows) {
   return Math.max(620, TOC_HEAD + n * TOC_ROW + TOC_TAIL)
 }
 
-/** 除记录页外，其余页面的固定高度（记录页的高度要 measure 才知道） */
+/** 除记录页外，其余页面的固定高度（记录页与锁页的高度要量才知道，返回 0） */
 function pageHeight(page) {
   if (!page) return 0
   if (page.kind === 'cover') return COVER_H
   if (page.kind === 'toc') return tocHeight(page.rows)
-  if (page.kind === 'lock') return LOCK_H
   return 0
 }
 
@@ -245,10 +268,11 @@ function paintCover(ctx, page, opts) {
   textLeft(ctx, o.sign || i18n.t('album:brand'), PAD, COVER_H - 130, '26px sans-serif', C.ink2)
   textRight(ctx, i18n.t('album:cover_made', { d: dateFull(o.now || Date.now()) }), WIDTH - PAD, COVER_H - 130, '26px sans-serif', C.muted)
 
-  // 码只出现在封面：拿到这本册子的人是没见过这个小程序的
+  // 码只出现在封面：拿到这本册子的人是没见过这个小程序的。
+  // 位置必须让到分隔线上方——码卡高 190，压在 y=810 那条线上会把它从中间截断
   if (o.codeImage) {
     const size = poster.CODE_SIZE
-    const codeY = COVER_H - 130 - size - 40
+    const codeY = COVER_H - 190 - 26 - size
     ctx.drawImage(o.codeImage, WIDTH - PAD - size, codeY, size, size)
     textRight(ctx, i18n.t('album:scan'), WIDTH - PAD - size - 24, codeY + size / 2, '24px sans-serif', C.ink2)
   }
@@ -284,29 +308,83 @@ function paintToc(ctx, page, opts) {
   })
 }
 
+/**
+ * 锁页版式：正文与提示都先折行，再按行数算总高。
+ *
+ * 原来是「固定 900 高 + 正文画一行」，中文文案在 25 条时右边缘到 719.6（栏宽只到 690，
+ * 溢出 30px），英文文案溢出 435px，提示行还会和右下角的日期叠在一起。
+ * 固定高度的页面里塞不定长的文案，只有两个结局：溢出，或者被裁。
+ * 所以这一页改成和记录页同一套做法——先量，再画。
+ *
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {{total:number, rest:number}} page
+ */
+function lockLayout(ctx, page) {
+  const maxWidth = WIDTH - PAD * 2
+  const BODY_LINE = 46
+  const HINT_LINE = 40
+
+  ctx.font = '28px sans-serif'
+  const body = poster.wrapText(ctx, i18n.t('album:lock_text', { n: page.pageTotal || page.total }), maxWidth)
+  ctx.font = '26px sans-serif'
+  const hint = poster.wrapText(ctx, i18n.t('album:lock_hint', { n: page.preview || 0 }), maxWidth)
+
+  const titleY = 292
+  const bodyTop = 372
+  const boxTop = bodyTop + body.length * BODY_LINE + 46
+  const boxH = 220
+  const footTop = boxTop + boxH + 56
+  const H = Math.max(LOCK_MIN_H, footTop + hint.length * HINT_LINE + 46)
+
+  return {
+    body: body,
+    hint: hint,
+    BODY_LINE: BODY_LINE,
+    HINT_LINE: HINT_LINE,
+    titleY: titleY,
+    bodyTop: bodyTop,
+    boxTop: boxTop,
+    boxH: boxH,
+    footTop: footTop,
+    H: H
+  }
+}
+
 function paintLock(ctx, page, opts) {
   const o = opts || {}
   const C = o.palette || poster.COLOR
-  wash(ctx, LOCK_H, C)
+  const L = lockLayout(ctx, page)
+  wash(ctx, L.H, C)
 
-  textLeft(ctx, i18n.t('album:lock_title', { n: page.rest }), PAD, 300, '48px sans-serif', C.ink)
-  textLeft(ctx, i18n.t('album:lock_text', { n: page.total }), PAD, 380, '28px sans-serif', C.ink2)
+  textLeft(ctx, i18n.t('album:lock_title', { n: page.rest }), PAD, L.titleY, '48px sans-serif', C.ink)
+
+  let y = L.bodyTop
+  L.body.forEach(line => {
+    textLeft(ctx, line, PAD, y, '28px sans-serif', C.ink2)
+    y += L.BODY_LINE
+  })
 
   // 三条虚线代表"被盖住的那几页"，比一整块色块更少压迫感
-  const boxTop = 470
-  const boxH = 220
+  const boxH = L.boxH
   ctx.strokeStyle = C.line
   ctx.lineWidth = 2
-  ctx.strokeRect(PAD, boxTop, WIDTH - PAD * 2, boxH)
+  ctx.strokeRect(PAD, L.boxTop, WIDTH - PAD * 2, boxH)
   for (let i = 1; i <= 3; i++) {
-    const y = boxTop + (boxH / 4) * i
+    const ly = L.boxTop + (boxH / 4) * i
     ctx.beginPath()
-    ctx.moveTo(PAD + 30, y)
-    ctx.lineTo(WIDTH - PAD - 30, y)
+    ctx.moveTo(PAD + 30, ly)
+    ctx.lineTo(WIDTH - PAD - 30, ly)
     ctx.stroke()
   }
-  textLeft(ctx, i18n.t('album:lock_hint'), PAD, LOCK_H - 160, '26px sans-serif', C.ink2)
-  textRight(ctx, i18n.t('album:cover_made', { d: dateFull(o.now || Date.now()) }), WIDTH - PAD, LOCK_H - 160, '26px sans-serif', C.muted)
+
+  // 提示独占一行（可能折成多行），日期另起一行右对齐。
+  // 两者原来挤在同一基线上，英文提示一长就压到日期上
+  y = L.footTop
+  L.hint.forEach(line => {
+    textLeft(ctx, line, PAD, y, '26px sans-serif', C.ink2)
+    y += L.HINT_LINE
+  })
+  textRight(ctx, i18n.t('album:cover_made', { d: dateFull(o.now || Date.now()) }), WIDTH - PAD, y + 6, '26px sans-serif', C.muted)
 }
 
 /* ------------------------------ 渲染与导出 ------------------------------ */
@@ -326,6 +404,13 @@ function renderPage(view, page, opts) {
   const canvas = view.canvas
   const ctx = view.ctx
   const baseDpr = o.baseDpr || 2
+  /**
+   * 画之前先把画布的 CSS 尺寸调成这一页的大小。
+   * 顺序必须与「做成图」页一致：先 setData 改 CSS → 等布局 → 再设缓冲区 → 再画。
+   * 反过来做的话，setData 引起的重排会把刚画好的内容清掉。
+   */
+  const prep = h =>
+    typeof o.prepare === 'function' ? Promise.resolve(o.prepare(h)) : Promise.resolve()
 
   if (page && page.kind === 'record') {
     const rec = page.record
@@ -343,37 +428,39 @@ function renderPage(view, page, opts) {
       const H = layout.height
       const dpr = Math.min(poster.fitDpr(H, baseDpr), DPR_CAP)
 
-      canvas.width = Math.round(WIDTH * dpr)
-      canvas.height = Math.round(H * dpr)
-      ctx.setTransform(1, 0, 0, 1, 0, 0)
-      ctx.scale(dpr, dpr)
+      return prep(H).then(() => {
+        canvas.width = Math.round(WIDTH * dpr)
+        canvas.height = Math.round(H * dpr)
+        ctx.setTransform(1, 0, 0, 1, 0, 0)
+        ctx.scale(dpr, dpr)
 
-      poster.paint(ctx, rec, layout, {
-        images: images,
-        brandImage: brandImage,
-        codeImage: null,
-        palette: o.palette,
-        sign: o.sign
+        poster.paint(ctx, rec, layout, {
+          images: images,
+          brandImage: brandImage,
+          codeImage: null,
+          palette: o.palette,
+          sign: o.sign
+        })
+        return { height: H, dpr: dpr }
       })
-      return { height: H, dpr: dpr }
     })
   }
 
-  const H = pageHeight(page) || COVER_H
-  canvas.width = WIDTH
-  canvas.height = 1600
-  ctx.setTransform(1, 0, 0, 1, 0, 0)
+  const H = page && page.kind === 'lock' ? lockLayout(view.ctx, page).H : pageHeight(page) || COVER_H
   const dpr = Math.min(poster.fitDpr(H, baseDpr), DPR_CAP)
-  canvas.width = Math.round(WIDTH * dpr)
-  canvas.height = Math.round(H * dpr)
-  ctx.setTransform(1, 0, 0, 1, 0, 0)
-  ctx.scale(dpr, dpr)
 
-  if (page && page.kind === 'cover') paintCover(ctx, page, o)
-  else if (page && page.kind === 'toc') paintToc(ctx, page, o)
-  else if (page && page.kind === 'lock') paintLock(ctx, page, o)
+  return prep(H).then(() => {
+    canvas.width = Math.round(WIDTH * dpr)
+    canvas.height = Math.round(H * dpr)
+    ctx.setTransform(1, 0, 0, 1, 0, 0)
+    ctx.scale(dpr, dpr)
 
-  return Promise.resolve({ height: H, dpr: dpr })
+    if (page && page.kind === 'cover') paintCover(ctx, page, o)
+    else if (page && page.kind === 'toc') paintToc(ctx, page, o)
+    else if (page && page.kind === 'lock') paintLock(ctx, page, o)
+
+    return { height: H, dpr: dpr }
+  })
 }
 
 function toTempFile(canvas, size) {
@@ -457,7 +544,7 @@ module.exports = {
   FREE_PAGES,
   DPR_CAP,
   COVER_H,
-  LOCK_H,
+  LOCK_MIN_H,
   TOC_PER_PAGE,
   dateFull,
   dateShort,
@@ -468,6 +555,7 @@ module.exports = {
   buildPages,
   pageHeight,
   tocHeight,
+  lockLayout,
   paintCover,
   paintToc,
   paintLock,
